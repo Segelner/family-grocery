@@ -250,13 +250,11 @@
                 <label for="input-qty" class="text-sm font-semibold text-slate-600">重量 / 數量</label>
                 <span class="text-xs text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">選填，供查菜價用</span>
               </div>
-              <div class="grid grid-cols-12 gap-2.5 items-center">
-                <div class="col-span-5">
-                  <input type="number" id="input-qty" inputmode="decimal" min="0" step="any" placeholder="數量"
-                    oninput="updateUnitPricePreview()"
-                    class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-3 text-base font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
-                </div>
-                <div id="form-unit-buttons" class="col-span-7 flex gap-2"></div>
+              <div class="space-y-2.5">
+                <input type="number" id="input-qty" inputmode="decimal" min="0" step="any" placeholder="輸入數量（例如：1、2）"
+                  oninput="updateUnitPricePreview()"
+                  class="w-full bg-surface border border-slate-200 rounded-xl px-4 py-3 text-base font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+                <div id="form-unit-buttons" class="flex flex-wrap gap-2"></div>
               </div>
               <!-- Live Unit Price Preview -->
               <div id="unit-price-preview" class="mt-2.5 text-xs font-semibold text-brand-600 bg-brand-50 px-3 py-2 rounded-xl hidden flex items-center justify-between gap-2">
@@ -400,7 +398,7 @@
               <label class="text-sm font-semibold text-slate-600">3. 選擇計價單位</label>
               <span id="price-category-tag" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-600"></span>
             </div>
-            <div id="price-unit-buttons" class="flex gap-2.5"></div>
+            <div id="price-unit-buttons" class="flex flex-wrap gap-2"></div>
           </div>
         </div>
 
@@ -704,12 +702,10 @@
                 <label for="edit-qty" class="text-xs font-semibold text-slate-500">重量 / 數量（選填）</label>
                 <span class="text-[11px] text-slate-400">留白則不計入菜價單價</span>
               </div>
-              <div class="grid grid-cols-12 gap-2 items-center">
-                <div class="col-span-5">
-                  <input type="number" id="edit-qty" inputmode="decimal" min="0" step="any" placeholder="數量"
-                    class="w-full bg-surface border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
-                </div>
-                <div id="edit-unit-buttons" class="col-span-7 flex gap-1.5"></div>
+              <div class="space-y-2">
+                <input type="number" id="edit-qty" inputmode="decimal" min="0" step="any" placeholder="輸入數量（例如：1、2）"
+                  class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+                <div id="edit-unit-buttons" class="flex flex-wrap gap-1.5"></div>
               </div>
             </div>
 
@@ -791,6 +787,16 @@
       '其他': ['醬油', '鮮奶', '雞蛋', '吐司']
     };
 
+    // 各分類專屬常用單位（台斤／公斤會自動互相換算，其餘單位依實際輸入計價）
+    const CATEGORY_UNITS = {
+      '青菜': ['台斤', '公斤', '把', '顆', '包'],
+      '肉類': ['台斤', '公斤', '片', '盒', '條', '隻'],
+      '海鮮': ['台斤', '公斤', '條', '片', '盒', '隻'],
+      '水果': ['台斤', '公斤', '顆', '盒', '串'],
+      '日用品': ['包', '盒', '瓶', '個'],
+      '其他': ['個', '盒', '包', '瓶', '台斤']
+    };
+
     let buyers = ['媽媽', '爸爸', '兒女'];
     let draftBuyers = [];
     let locations = ['傳統市場', '全聯', '黃昏市場', '家樂福', '好市多'];
@@ -826,7 +832,35 @@
     }
 
     function getAvailableUnits(category) {
-      return category === '青菜' ? ['台斤', '公斤', '把'] : ['台斤', '公斤'];
+      return CATEGORY_UNITS[category] || ['台斤', '公斤', '個', '盒', '包'];
+    }
+
+    // 統一計算任意單位（含條、片、盒、隻、顆等）的單價
+    function getUnitPriceForRecord(record, targetUnit) {
+      if (!record || !targetUnit) return null;
+      if (targetUnit === '台斤') {
+        if (record.unitPriceJin !== null && record.unitPriceJin !== undefined) return record.unitPriceJin;
+        if (record.totalPrice > 0 && record.qty > 0) {
+          if (record.unit === '台斤') return Math.round((record.totalPrice / record.qty) * 10) / 10;
+          if (record.unit === '公斤') return Math.round(((record.totalPrice / record.qty) * 0.6) * 10) / 10;
+        }
+        return null;
+      }
+      if (targetUnit === '公斤') {
+        if (record.unitPriceKg !== null && record.unitPriceKg !== undefined) return record.unitPriceKg;
+        if (record.totalPrice > 0 && record.qty > 0) {
+          if (record.unit === '公斤') return Math.round((record.totalPrice / record.qty) * 10) / 10;
+          if (record.unit === '台斤') return Math.round(((record.totalPrice / record.qty) / 0.6) * 10) / 10;
+        }
+        return null;
+      }
+      if (targetUnit === '把' && record.unitPriceBunch !== null && record.unitPriceBunch !== undefined) {
+        return record.unitPriceBunch;
+      }
+      if (record.unit === targetUnit && record.totalPrice > 0 && record.qty > 0) {
+        return Math.round((record.totalPrice / record.qty) * 10) / 10;
+      }
+      return null;
     }
 
     function getBuyerGridColsClass(count) {
@@ -1276,7 +1310,7 @@
         const active = state.formUnit === u;
         return `
           <button type="button" onclick="selectFormUnit('${escapeJsStr(u)}')"
-            class="flex-1 py-3 rounded-xl text-sm font-bold border transition ${
+            class="px-4 py-2.5 rounded-xl text-sm font-bold border transition ${
               active
                 ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
                 : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -1381,17 +1415,28 @@
         ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10
         : null;
 
-      const jins = matched.map(r => r.unitPriceJin).filter(v => v !== null);
-      const kgs = matched.map(r => r.unitPriceKg).filter(v => v !== null);
-      const bunches = matched.map(r => r.unitPriceBunch).filter(v => v !== null);
       const totals = matched.map(r => r.totalPrice);
+      const unitAvgs = {};
+
+      // 先計算可互通的重量單位（台斤／公斤）
+      const jins = matched.map(r => getUnitPriceForRecord(r, '台斤')).filter(v => v !== null);
+      const kgs = matched.map(r => getUnitPriceForRecord(r, '公斤')).filter(v => v !== null);
+      if (jins.length > 0) unitAvgs['台斤'] = calcAvg(jins);
+      if (kgs.length > 0) unitAvgs['公斤'] = calcAvg(kgs);
+
+      // 再計算其他所有計件單位（把、條、片、盒、隻、顆、包等）
+      const otherUnits = [...new Set(
+        matched.map(r => r.unit).filter(u => u && u !== '台斤' && u !== '公斤')
+      )];
+      otherUnits.forEach(u => {
+        const vals = matched.map(r => getUnitPriceForRecord(r, u)).filter(v => v !== null);
+        if (vals.length > 0) unitAvgs[u] = calcAvg(vals);
+      });
 
       return {
         count: matched.length,
         avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length),
-        avgJin: calcAvg(jins),
-        avgKg: calcAvg(kgs),
-        avgBunch: calcAvg(bunches)
+        unitAvgs
       };
     }
 
@@ -1407,10 +1452,7 @@
         return;
       }
 
-      const parts = [];
-      if (stats.avgJin !== null) parts.push(`約 $${stats.avgJin}/台斤`);
-      if (stats.avgKg !== null) parts.push(`$${stats.avgKg}/公斤`);
-      if (stats.avgBunch !== null) parts.push(`約 $${stats.avgBunch}/把`);
+      const parts = Object.entries(stats.unitAvgs).map(([u, avg]) => `約 $${avg}/${u}`);
       if (parts.length === 0) parts.push(`平均每次花費 $${stats.avgTotal}`);
 
       titleEl.textContent = `「${itemName}」歷史平均行情（共 ${stats.count} 筆）`;
@@ -1436,12 +1478,9 @@
       previewEl.classList.remove('hidden');
 
       const stats = getItemHistoricalStats(itemName);
-      let histAvg = null;
-      if (stats) {
-        if (state.formUnit === '台斤') histAvg = stats.avgJin;
-        else if (state.formUnit === '公斤') histAvg = stats.avgKg;
-        else if (state.formUnit === '把') histAvg = stats.avgBunch;
-      }
+      const histAvg = stats && stats.unitAvgs[state.formUnit] !== undefined
+        ? stats.unitAvgs[state.formUnit]
+        : null;
 
       if (histAvg !== null && histAvg > 0) {
         const diffRatio = (unitPrice - histAvg) / histAvg;
@@ -2057,7 +2096,7 @@
         `;
       }).join('');
 
-      const allowedUnits = getAvailableUnits(state.editCategory);
+      const allowedUnits = [...new Set([...getAvailableUnits(state.editCategory), state.editUnit].filter(Boolean))];
       if (!allowedUnits.includes(state.editUnit)) {
         state.editUnit = allowedUnits[0];
       }
@@ -2066,7 +2105,7 @@
         const active = state.editUnit === u;
         return `
           <button type="button" onclick="selectEditUnit('${escapeJsStr(u)}')"
-            class="flex-1 py-2.5 rounded-xl text-xs font-bold border transition ${
+            class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
               active
                 ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
                 : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -2143,7 +2182,10 @@
     // ==========================================
     function getPricedRecords() {
       return records.filter(r =>
-        r.unitPriceJin !== null || r.unitPriceKg !== null || r.unitPriceBunch !== null
+        (r.totalPrice > 0 && r.qty > 0 && Boolean(r.unit)) ||
+        r.unitPriceJin !== null ||
+        r.unitPriceKg !== null ||
+        r.unitPriceBunch !== null
       );
     }
 
@@ -2308,20 +2350,29 @@
       const category = itemRecords[0] ? itemRecords[0].category : state.priceCategory;
       document.getElementById('price-category-tag').textContent = category;
 
-      const allowedUnits = getAvailableUnits(category);
-      if (!allowedUnits.includes(state.priceUnit)) {
-        if (category === '青菜' && itemRecords.some(r => r.unitPriceBunch !== null)) {
-          state.priceUnit = '把';
-        } else {
-          state.priceUnit = '台斤';
+      // 依該品項實際買過的單位自動產生按鈕（台斤與公斤會成對出現，避免顯示空白單位）
+      const displayUnits = [];
+      const hasWeight = itemRecords.some(r =>
+        r.unit === '台斤' || r.unit === '公斤' || r.unitPriceJin !== null || r.unitPriceKg !== null
+      );
+      if (hasWeight) displayUnits.push('台斤', '公斤');
+
+      itemRecords.forEach(r => {
+        if (r.unit && r.unit !== '台斤' && r.unit !== '公斤' && !displayUnits.includes(r.unit)) {
+          displayUnits.push(r.unit);
         }
+      });
+
+      const allowedUnits = displayUnits.length > 0 ? displayUnits : getAvailableUnits(category);
+      if (!allowedUnits.includes(state.priceUnit)) {
+        state.priceUnit = allowedUnits[0];
       }
 
       document.getElementById('price-unit-buttons').innerHTML = allowedUnits.map(u => {
         const active = state.priceUnit === u;
         return `
           <button type="button" onclick="selectPriceUnit('${escapeJsStr(u)}')"
-            class="flex-1 py-2.5 rounded-xl text-sm font-bold border transition ${
+            class="px-4 py-2.5 rounded-xl text-sm font-bold border transition ${
               active
                 ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
                 : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -2334,15 +2385,13 @@
       });
       document.getElementById('price-chart-title').textContent = `${state.priceItem}（元/${state.priceUnit}）`;
 
-      const fieldMap = { '台斤': 'unitPriceJin', '公斤': 'unitPriceKg', '把': 'unitPriceBunch' };
-      const priceKey = fieldMap[state.priceUnit];
       const series = itemRecords
-        .filter(r => r[priceKey] !== null)
         .map(r => ({
           date: r.date.slice(5).replace('-', '/'),
-          price: r[priceKey],
+          price: getUnitPriceForRecord(r, state.priceUnit),
           location: r.location || ''
-        }));
+        }))
+        .filter(s => s.price !== null);
 
       if (series.length === 0) {
         renderEmptyPriceChart();
