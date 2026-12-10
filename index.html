@@ -1,0 +1,2476 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="買菜記帳" />
+  <title>家庭公帳與買菜行情</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#ECFDF5',
+              100: '#D1FAE5',
+              500: '#2E7D5B',
+              600: '#24664A',
+              700: '#1B4F39',
+            },
+            surface: '#F5F7F6'
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    html {
+      font-size: 16px;
+      transition: font-size 0.15s ease;
+    }
+    /* 長輩友善：大字模式 */
+    html.large-text {
+      font-size: 18.5px;
+    }
+    body {
+      font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #E5EAE7;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes slideDownFade {
+      0% { opacity: 0; transform: translate(-50%, -16px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -16px); }
+    }
+    .toast-active {
+      animation: slideDownFade 2.5s ease forwards;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- Mobile-First App Container -->
+  <div class="max-w-md mx-auto min-h-screen bg-surface shadow-2xl relative flex flex-col">
+
+    <!-- Global Loading Overlay (prevents double tap during cloud sync) -->
+    <div id="loading-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/30 backdrop-blur-[2px]">
+      <div class="bg-white px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3">
+        <svg class="w-5 h-5 text-brand-500 animate-spin" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+        <span id="loading-text" class="text-sm font-bold text-slate-700">雲端同步中...</span>
+      </div>
+    </div>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 hidden pointer-events-none">
+      <div class="bg-slate-800 text-white px-5 py-3 rounded-full shadow-lg flex items-center gap-2 text-sm font-medium whitespace-nowrap">
+        <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+        </svg>
+        <span id="toast-msg">已存入家庭公帳！</span>
+      </div>
+    </div>
+
+    <!-- Top Header -->
+    <header class="bg-white/95 backdrop-blur-md sticky top-0 z-30 border-b border-slate-100 px-4 py-3.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold text-slate-800 leading-tight truncate">家庭公帳與買菜行情</h1>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+            <p id="header-subtitle" class="text-[11px] text-slate-400 font-medium truncate">本機預覽模式</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Controls: Large Font Toggle, Refresh & Cloud Settings -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="btn-font-size" onclick="toggleLargeFont()" title="切換大字體模式"
+          class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-surface text-slate-600 hover:bg-brand-50 hover:text-brand-600 transition">
+          大字
+        </button>
+        <button type="button" id="btn-refresh" onclick="syncFromCloud(true)" title="重新同步雲端資料"
+          class="hidden p-2 rounded-xl border border-slate-200 bg-surface text-slate-600 hover:bg-brand-50 hover:text-brand-600 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+        </button>
+        <button type="button" onclick="openSettingsModal()" title="雲端連線與分享設定"
+          class="p-2 rounded-xl border border-slate-200 bg-surface text-slate-600 hover:bg-brand-50 hover:text-brand-600 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Demo Mode Banner (Hidden once connected to Google Sheets) -->
+    <div id="demo-banner" class="hidden mx-4 mt-3 bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+      <p class="text-xs text-amber-800 font-medium leading-relaxed">
+        目前為<strong>本機預覽模式</strong>，點右側「設定」綁定 Google 試算表即可全家同步。
+      </p>
+      <button type="button" onclick="openSettingsModal()"
+        class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">
+        綁定雲端
+      </button>
+    </div>
+
+    <!-- Main Scrollable Content Area -->
+    <main class="flex-1 px-4 pt-4 pb-28 space-y-4">
+
+      <!-- ========================================== -->
+      <!-- TAB 1: 📝 記帳 (Quick One-Handed Entry)    -->
+      <!-- ========================================== -->
+      <section id="tab-record" class="space-y-4">
+        <form id="record-form" class="space-y-4" onsubmit="handleSaveRecord(event)">
+
+          <!-- Card 1: Date & Buyer -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
+            <!-- Date -->
+            <div>
+              <label for="input-date" class="block text-sm font-semibold text-slate-600 mb-1.5">購買日期</label>
+              <input type="date" id="input-date" required onchange="renderTodayRecords()"
+                class="w-full bg-surface border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+            </div>
+
+            <!-- Buyer -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-sm font-semibold text-slate-600">採買人（計入公帳）</label>
+                <button type="button" onclick="openBuyerModal()"
+                  class="text-xs font-semibold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                  </svg>
+                  管理成員
+                </button>
+              </div>
+              <div id="buyer-buttons" class="grid grid-cols-3 gap-2.5"></div>
+            </div>
+          </div>
+
+          <!-- Card 2: Category, Item & Location -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
+            <!-- Category -->
+            <div>
+              <label class="block text-sm font-semibold text-slate-600 mb-1.5">支出分類</label>
+              <div id="category-buttons" class="grid grid-cols-3 gap-2.5"></div>
+            </div>
+
+            <!-- Item Name -->
+            <div>
+              <label for="input-item" class="block text-sm font-semibold text-slate-600 mb-1.5">品項名稱</label>
+              <input type="text" id="input-item" placeholder="例如：地瓜葉、雞肉、衛生紙" required autocomplete="off"
+                oninput="handleItemInput()"
+                class="w-full bg-surface border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+              <div id="item-suggestions" class="flex flex-wrap gap-2 mt-2.5"></div>
+
+              <!-- Historical Average Price Reference Card -->
+              <div id="item-avg-card" class="hidden mt-3 bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3.5 py-2.5 flex items-start gap-2.5">
+                <svg class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <div class="text-xs leading-relaxed">
+                  <span id="item-avg-title" class="font-bold text-emerald-800"></span>
+                  <p id="item-avg-detail" class="text-emerald-700 font-medium mt-0.5"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Purchase Location -->
+            <div class="pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <div class="flex items-center gap-1.5">
+                  <label for="input-location" class="text-sm font-semibold text-slate-600">購買地點</label>
+                  <span class="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">選填</span>
+                </div>
+                <button type="button" onclick="openLocationModal()"
+                  class="text-xs font-semibold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                  </svg>
+                  管理地點
+                </button>
+              </div>
+              <input type="text" id="input-location" placeholder="點選下方常用地點，或直接輸入賣場名" autocomplete="off"
+                oninput="renderLocationChips()"
+                class="w-full bg-surface border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+              <div id="location-suggestions" class="flex flex-wrap gap-2 mt-2"></div>
+            </div>
+          </div>
+
+          <!-- Card 3: Price & Optional Weight/Unit -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
+            <!-- Total Price -->
+            <div>
+              <label for="input-price" class="block text-sm font-semibold text-slate-600 mb-1.5">總金額</label>
+              <div class="relative flex items-center">
+                <span class="absolute left-4 text-lg font-bold text-brand-600">NT$</span>
+                <input type="number" id="input-price" inputmode="decimal" min="1" step="any" placeholder="0" required
+                  oninput="updateUnitPricePreview()"
+                  class="w-full bg-surface border border-slate-200 rounded-xl pl-14 pr-4 py-3.5 text-2xl font-bold text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+              </div>
+            </div>
+
+            <!-- Optional Weight & Unit -->
+            <div class="pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-2">
+                <label for="input-qty" class="text-sm font-semibold text-slate-600">重量 / 數量</label>
+                <span class="text-xs text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">選填，供查菜價用</span>
+              </div>
+              <div class="grid grid-cols-12 gap-2.5 items-center">
+                <div class="col-span-5">
+                  <input type="number" id="input-qty" inputmode="decimal" min="0" step="any" placeholder="數量"
+                    oninput="updateUnitPricePreview()"
+                    class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-3 text-base font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+                </div>
+                <div id="form-unit-buttons" class="col-span-7 flex gap-2"></div>
+              </div>
+              <!-- Live Unit Price Preview -->
+              <div id="unit-price-preview" class="mt-2.5 text-xs font-semibold text-brand-600 bg-brand-50 px-3 py-2 rounded-xl hidden flex items-center justify-between gap-2">
+                <span>本次換算單價：<strong id="unit-price-preview-text" class="text-sm"></strong></span>
+                <span id="unit-price-compare-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold"></span>
+              </div>
+            </div>
+
+            <!-- Public Fund Payment Status Toggle -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div>
+                <p class="text-sm font-semibold text-slate-700">已由公帳直接支付</p>
+                <p class="text-xs text-slate-400">未開啟則記為「先代墊，待公帳結清」</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0 ml-2">
+                <input type="checkbox" id="input-settled" class="sr-only peer">
+                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Submit Button -->
+          <button type="submit"
+            class="w-full bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white font-bold text-lg py-4 rounded-2xl shadow-md shadow-brand-500/20 transition flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+            </svg>
+            儲存到家庭公帳
+          </button>
+
+        </form>
+
+        <!-- Elder-Friendly Feature: Today's Recorded Items (Instant Reassurance) -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-2.5 px-1">
+            <h2 id="today-list-title" class="text-sm font-bold text-slate-700">當日已記清單</h2>
+            <span id="today-list-total" class="text-xs font-bold text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full">0 筆</span>
+          </div>
+          <div id="today-records-list" class="divide-y divide-slate-100">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 2: 📊 月報表 (Monthly Expense Report)  -->
+      <!-- ========================================== -->
+      <section id="tab-report" class="hidden space-y-4">
+        <!-- Month Switcher -->
+        <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 flex items-center justify-between">
+          <button type="button" onclick="changeReportMonth(-1)"
+            class="w-10 h-10 rounded-xl bg-surface hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path>
+            </svg>
+          </button>
+          <span id="report-month-label" class="text-lg font-bold text-slate-800">2026年12月</span>
+          <button type="button" onclick="changeReportMonth(1)"
+            class="w-10 h-10 rounded-xl bg-surface hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Main KPI Card: Total & Settlement Summary -->
+        <div class="bg-gradient-to-br from-brand-500 to-brand-700 rounded-2xl p-5 text-white shadow-md">
+          <p class="text-sm text-brand-100 font-medium">本月家庭公帳總支出</p>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span class="text-lg font-semibold text-brand-100">NT$</span>
+            <span id="report-total-amount" class="text-4xl font-bold tracking-tight">0</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mt-4 pt-4 border-t border-white/15">
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <p class="text-xs text-brand-100 font-medium">已公帳支付</p>
+              <p id="report-settled-total" class="text-base font-bold text-white mt-0.5">$0</p>
+            </div>
+            <div class="bg-amber-400/20 border border-amber-300/30 rounded-xl p-2.5">
+              <p class="text-xs text-amber-100 font-medium">待公帳結清</p>
+              <p id="report-pending-total" class="text-base font-bold text-amber-200 mt-0.5">$0</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Per-Person Public Fund Settlement Tracker -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-3 px-1">
+            <h2 class="text-base font-bold text-slate-800">公帳支付確認</h2>
+            <span class="text-xs text-slate-400">可一鍵結清個人代墊</span>
+          </div>
+          <div id="settlement-tracker" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Category Ratio Doughnut Chart Card -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+          <h2 class="text-base font-bold text-slate-800 mb-4">各類支出比例</h2>
+          <div id="doughnut-wrapper" class="relative h-52 w-full flex items-center justify-center">
+            <canvas id="categoryChart"></canvas>
+          </div>
+          <div id="report-empty-chart" class="hidden py-10 text-center text-slate-400 text-sm">
+            這個月份還沒有支出紀錄喔！
+          </div>
+          <div id="category-legend" class="mt-5 space-y-2.5"></div>
+        </div>
+
+        <!-- Transaction List -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-3 px-1">
+            <h2 class="text-base font-bold text-slate-800">當月支出明細</h2>
+            <span id="report-count" class="text-xs font-medium text-slate-400">0 筆</span>
+          </div>
+          <div id="report-list" class="divide-y divide-slate-100"></div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 3: 📈 查菜價 (Dynamic Price Analysis)  -->
+      <!-- ========================================== -->
+      <section id="tab-price" class="hidden space-y-4">
+        <!-- Control Panel Card -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1.5">1. 先點選分類</label>
+            <div id="price-category-buttons" class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+          </div>
+
+          <div>
+            <label for="price-item-select" class="block text-sm font-semibold text-slate-600 mb-1.5">2. 選擇要查詢的品項</label>
+            <div class="relative">
+              <select id="price-item-select" onchange="handlePriceItemChange()"
+                class="w-full appearance-none bg-surface border border-slate-200 rounded-xl px-4 py-3.5 pr-10 text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
+              </select>
+              <svg class="w-5 h-5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+              </svg>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-sm font-semibold text-slate-600">3. 選擇計價單位</label>
+              <span id="price-category-tag" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-600"></span>
+            </div>
+            <div id="price-unit-buttons" class="flex gap-2.5"></div>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+            <p class="text-xs font-semibold text-slate-400">歷史最低</p>
+            <p id="kpi-min" class="text-xl font-bold text-emerald-600 mt-1">--</p>
+            <p class="kpi-unit-label text-[11px] text-slate-400 mt-0.5">元/台斤</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+            <p class="text-xs font-semibold text-slate-400">平均單價</p>
+            <p id="kpi-avg" class="text-xl font-bold text-slate-800 mt-1">--</p>
+            <p class="kpi-unit-label text-[11px] text-slate-400 mt-0.5">元/台斤</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+            <p class="text-xs font-semibold text-slate-400">最新價格</p>
+            <p id="kpi-latest" class="text-xl font-bold text-amber-600 mt-1">--</p>
+            <p class="kpi-unit-label text-[11px] text-slate-400 mt-0.5">元/台斤</p>
+          </div>
+        </div>
+
+        <!-- Collapsible Average Price Comparison by Location -->
+        <div id="location-compare-card" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <button type="button" onclick="toggleLocationCompare()"
+            class="w-full flex items-center justify-between px-1 text-left">
+            <div class="flex items-center gap-2 min-w-0">
+              <h2 class="text-base font-bold text-slate-800">不同地點均價比較</h2>
+              <span id="location-compare-summary" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-600 shrink-0"></span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0 text-brand-600">
+              <span id="location-compare-toggle-text" class="text-xs font-bold">顯示</span>
+              <svg id="location-compare-chevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+              </svg>
+            </div>
+          </button>
+          <div id="location-compare-body" class="hidden mt-3 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-end mb-2 px-1">
+              <span class="kpi-unit-label text-xs font-medium text-slate-400">元/台斤</span>
+            </div>
+            <div id="location-compare-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Interactive Line Chart -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-4 gap-2">
+            <h2 id="price-chart-title" class="text-base font-bold text-slate-800 truncate">歷史價格走勢</h2>
+            <span id="price-chart-count" class="text-xs font-medium text-slate-400 shrink-0">0 筆</span>
+          </div>
+          <div id="line-chart-wrapper" class="relative h-56 w-full">
+            <canvas id="priceLineChart"></canvas>
+          </div>
+          <div id="price-empty-state" class="hidden py-12 text-center">
+            <p class="text-slate-400 text-sm font-medium">此品項目前沒有以「<span id="empty-unit-name"></span>」計價的紀錄</p>
+            <p class="text-slate-400 text-xs mt-1">請切換上方其他單位查看</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Fixed Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2 z-40">
+      <div class="grid grid-cols-3 gap-1">
+        <button type="button" onclick="switchTab('record')" id="nav-record"
+          class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+          </svg>
+          <span class="text-xs font-bold">記帳</span>
+        </button>
+
+        <button type="button" onclick="switchTab('report')" id="nav-report"
+          class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path>
+          </svg>
+          <span class="text-xs font-bold">月報表</span>
+        </button>
+
+        <button type="button" onclick="switchTab('price')" id="nav-price"
+          class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path>
+          </svg>
+          <span class="text-xs font-bold">查菜價</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- MODAL 1: Cloud Connection & Share Links    -->
+    <!-- ========================================== -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">雲端資料庫連線與分享</h3>
+            <p class="text-xs text-slate-400 mt-0.5">貼上 Google Apps Script 網址並產生家人專屬連結</p>
+          </div>
+          <button type="button" onclick="closeSettingsModal()"
+            class="w-8 h-8 rounded-full bg-surface hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-5">
+          <!-- API URL Input -->
+          <div>
+            <label for="settings-api-url" class="block text-xs font-bold text-slate-600 mb-1.5">Google 試算表資料庫網址（/exec）</label>
+            <input type="url" id="settings-api-url" placeholder="https://script.google.com/macros/s/.../exec"
+              class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+            <div class="flex gap-2 mt-2.5">
+              <button type="button" onclick="saveApiUrl()"
+                class="flex-1 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition">
+                儲存並立即連線
+              </button>
+              <button type="button" onclick="clearApiUrl()"
+                class="px-3.5 py-2.5 rounded-xl bg-surface hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 text-xs font-bold transition">
+                中斷連線
+              </button>
+            </div>
+          </div>
+
+          <!-- Share Link Generator -->
+          <div id="share-links-section" class="pt-4 border-t border-slate-100 space-y-3 hidden">
+            <div>
+              <h4 class="text-sm font-bold text-slate-800">一鍵複製家人專屬網址</h4>
+              <p class="text-xs text-slate-400 mt-0.5">貼給爸媽並「加入主畫面」，點開就會自動選好自己的名字！</p>
+            </div>
+            <div id="share-links-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 bg-surface border-t border-slate-100">
+          <button type="button" onclick="closeSettingsModal()"
+            class="w-full py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-50 transition">
+            關閉
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2: Buyer Management                  -->
+    <!-- ========================================== -->
+    <div id="buyer-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">管理採買成員</h3>
+            <p class="text-xs text-slate-400 mt-0.5">改名會同步更新歷史紀錄；移除成員會保留舊帳</p>
+          </div>
+          <button type="button" onclick="closeBuyerModal()"
+            class="w-8 h-8 rounded-full bg-surface hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <div id="buyer-manage-list" class="space-y-2.5"></div>
+          <div class="pt-3 border-t border-slate-100">
+            <label for="new-buyer-input" class="block text-xs font-semibold text-slate-500 mb-1.5">新增成員</label>
+            <div class="flex gap-2">
+              <input type="text" id="new-buyer-input" placeholder="例如：董先生、大兒子、小美" maxlength="10"
+                onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addDraftBuyer(); }"
+                class="flex-1 bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+              <button type="button" onclick="addDraftBuyer()"
+                class="px-4 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-600 text-sm font-bold border border-brand-200 transition shrink-0">
+                + 新增
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 py-4 bg-surface border-t border-slate-100 flex gap-2.5">
+          <button type="button" onclick="closeBuyerModal()"
+            class="flex-1 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-50 transition">
+            取消
+          </button>
+          <button type="button" onclick="saveBuyerChanges()"
+            class="flex-1 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-bold shadow-sm transition">
+            儲存設定
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 3: Location Management               -->
+    <!-- ========================================== -->
+    <div id="location-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">管理購買地點</h3>
+            <p class="text-xs text-slate-400 mt-0.5">改名會同步更新賣場均價；移除地點會保留舊帳</p>
+          </div>
+          <button type="button" onclick="closeLocationModal()"
+            class="w-8 h-8 rounded-full bg-surface hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <div id="location-manage-list" class="space-y-2.5"></div>
+          <div class="pt-3 border-t border-slate-100">
+            <label for="new-location-input" class="block text-xs font-semibold text-slate-500 mb-1.5">新增地點</label>
+            <div class="flex gap-2">
+              <input type="text" id="new-location-input" placeholder="例如：北投市場、美廉社、大潤發" maxlength="15"
+                onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addDraftLocation(); }"
+                class="flex-1 bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+              <button type="button" onclick="addDraftLocation()"
+                class="px-4 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-600 text-sm font-bold border border-brand-200 transition shrink-0">
+                + 新增
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 py-4 bg-surface border-t border-slate-100 flex gap-2.5">
+          <button type="button" onclick="closeLocationModal()"
+            class="flex-1 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-50 transition">
+            取消
+          </button>
+          <button type="button" onclick="saveLocationChanges()"
+            class="flex-1 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-bold shadow-sm transition">
+            儲存設定
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 4: Edit Record Modal                 -->
+    <!-- ========================================== -->
+    <div id="edit-record-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">修改消費紀錄</h3>
+            <p class="text-xs text-slate-400 mt-0.5">儲存後將同步更新月報表與菜價走勢</p>
+          </div>
+          <button type="button" onclick="closeEditModal()"
+            class="w-8 h-8 rounded-full bg-surface hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <form id="edit-record-form" onsubmit="saveEditedRecord(event)" class="flex flex-col flex-1 overflow-hidden">
+          <div class="p-5 overflow-y-auto space-y-4">
+            <div>
+              <label for="edit-date" class="block text-xs font-semibold text-slate-500 mb-1.5">購買日期</label>
+              <input type="date" id="edit-date" required
+                class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1.5">採買人</label>
+              <div id="edit-buyer-buttons" class="grid grid-cols-3 gap-2"></div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1.5">支出分類</label>
+              <div id="edit-category-buttons" class="grid grid-cols-3 gap-2"></div>
+            </div>
+
+            <div>
+              <label for="edit-item" class="block text-xs font-semibold text-slate-500 mb-1.5">品項名稱</label>
+              <input type="text" id="edit-item" required autocomplete="off"
+                class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+            </div>
+
+            <div>
+              <label for="edit-location" class="block text-xs font-semibold text-slate-500 mb-1.5">購買地點（選填）</label>
+              <input type="text" id="edit-location" placeholder="例如：傳統市場、全聯、好市多" autocomplete="off"
+                oninput="renderEditLocationChips()"
+                class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+              <div id="edit-location-suggestions" class="flex flex-wrap gap-1.5 mt-2"></div>
+            </div>
+
+            <div>
+              <label for="edit-price" class="block text-xs font-semibold text-slate-500 mb-1.5">總金額 (NT$)</label>
+              <input type="number" id="edit-price" inputmode="decimal" min="1" step="any" required
+                class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="edit-qty" class="text-xs font-semibold text-slate-500">重量 / 數量（選填）</label>
+                <span class="text-[11px] text-slate-400">留白則不計入菜價單價</span>
+              </div>
+              <div class="grid grid-cols-12 gap-2 items-center">
+                <div class="col-span-5">
+                  <input type="number" id="edit-qty" inputmode="decimal" min="0" step="any" placeholder="數量"
+                    class="w-full bg-surface border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+                </div>
+                <div id="edit-unit-buttons" class="col-span-7 flex gap-1.5"></div>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+              <span class="text-sm font-semibold text-slate-700">已由公帳支付</span>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="edit-settled" class="sr-only peer">
+                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
+              </label>
+            </div>
+          </div>
+
+          <div class="px-5 py-4 bg-surface border-t border-slate-100 flex gap-2.5 shrink-0">
+            <button type="button" onclick="closeEditModal()"
+              class="flex-1 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-50 transition">
+              取消
+            </button>
+            <button type="submit"
+              class="flex-1 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-bold shadow-sm transition">
+              儲存修改
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 5: Delete Confirmation (Elder-Safe)  -->
+    <!-- ========================================== -->
+    <div id="delete-confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+      <div class="bg-white w-full max-w-xs rounded-3xl shadow-2xl overflow-hidden p-5 text-center space-y-4">
+        <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-800">確定要刪除這筆紀錄嗎？</h3>
+          <p id="delete-confirm-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed"></p>
+        </div>
+        <div class="flex gap-2.5 pt-1">
+          <button type="button" onclick="closeDeleteConfirmModal()"
+            class="flex-1 py-2.5 rounded-xl bg-surface hover:bg-slate-200 text-slate-600 text-sm font-bold transition">
+            取消
+          </button>
+          <button type="button" onclick="confirmDeleteRecord()"
+            class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold shadow-sm transition">
+            確定刪除
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. Constants & Storage Keys
+    // ==========================================
+    const STORAGE_API_KEY = 'family_grocery_api_url';
+    const STORAGE_FONT_KEY = 'family_grocery_large_font';
+
+    const CATEGORIES = ['青菜', '肉類', '海鮮', '水果', '日用品', '其他'];
+    const CATEGORY_COLORS = {
+      '青菜': '#2E7D5B',
+      '肉類': '#E07A5F',
+      '海鮮': '#3D85C6',
+      '水果': '#F2B138',
+      '日用品': '#8E7CC3',
+      '其他': '#94A3B8'
+    };
+
+    const CATEGORY_SUGGESTIONS = {
+      '青菜': ['地瓜葉', '高麗菜', '空心菜', '花椰菜', '青江菜'],
+      '肉類': ['去骨雞腿肉', '梅花豬肉', '五花肉', '牛腱'],
+      '海鮮': ['白蝦', '鮭魚', '蛤蜊', '鯖魚'],
+      '水果': ['富士蘋果', '香蕉', '芭樂', '柳丁'],
+      '日用品': ['抽取式衛生紙', '洗碗精', '垃圾袋', '洗衣精'],
+      '其他': ['醬油', '鮮奶', '雞蛋', '吐司']
+    };
+
+    let buyers = ['媽媽', '爸爸', '兒女'];
+    let draftBuyers = [];
+    let locations = ['傳統市場', '全聯', '黃昏市場', '家樂福', '好市多'];
+    let draftLocations = [];
+    let records = [];
+
+    let categoryChartInstance = null;
+    let priceLineChartInstance = null;
+    let toastTimer = null;
+
+    // ==========================================
+    // 2. Date & Helper Utilities
+    // ==========================================
+    function getTodayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJsStr(str) {
+      return String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function getAvailableUnits(category) {
+      return category === '青菜' ? ['台斤', '公斤', '把'] : ['台斤', '公斤'];
+    }
+
+    function getBuyerGridColsClass(count) {
+      if (count <= 1) return 'grid-cols-1';
+      if (count === 2) return 'grid-cols-2';
+      if (count === 3) return 'grid-cols-3';
+      return 'grid-cols-4';
+    }
+
+    function computeUnitPrices(totalPrice, qty, unit) {
+      if (!totalPrice || totalPrice <= 0 || !qty || qty <= 0 || !unit) {
+        return { unitPriceJin: null, unitPriceKg: null, unitPriceBunch: null };
+      }
+      if (unit === '台斤') {
+        const jin = totalPrice / qty;
+        return {
+          unitPriceJin: Math.round(jin * 10) / 10,
+          unitPriceKg: Math.round((jin / 0.6) * 10) / 10,
+          unitPriceBunch: null
+        };
+      }
+      if (unit === '公斤') {
+        const kg = totalPrice / qty;
+        return {
+          unitPriceJin: Math.round((kg * 0.6) * 10) / 10,
+          unitPriceKg: Math.round(kg * 10) / 10,
+          unitPriceBunch: null
+        };
+      }
+      if (unit === '把') {
+        const bunch = totalPrice / qty;
+        return {
+          unitPriceJin: null,
+          unitPriceKg: null,
+          unitPriceBunch: Math.round(bunch * 10) / 10
+        };
+      }
+      return { unitPriceJin: null, unitPriceKg: null, unitPriceBunch: null };
+    }
+
+    function createRecord(id, date, buyer, category, item, totalPrice, qty, unit, settled, location = '') {
+      const prices = computeUnitPrices(totalPrice, qty, unit);
+      return {
+        id,
+        date,
+        buyer,
+        category,
+        item,
+        totalPrice,
+        qty: qty || null,
+        unit: unit || null,
+        settled: Boolean(settled),
+        location: (location || '').trim(),
+        ...prices
+      };
+    }
+
+    // Build mock data for local preview mode (when no Google Sheets API URL is bound)
+    function buildSampleRecords() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth() + 1;
+      const curYM = `${y}-${String(m).padStart(2, '0')}`;
+      const prevDate = new Date(y, m - 2, 1);
+      const prevYM = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+      const today = getTodayString();
+
+      return [
+        createRecord(101, `${prevYM}-05`, '媽媽', '青菜', '地瓜葉', 50, 2, '把', true, '傳統市場'),
+        createRecord(102, `${prevYM}-08`, '爸爸', '肉類', '去骨雞腿肉', 260, 2, '台斤', true, '傳統市場'),
+        createRecord(103, `${prevYM}-12`, '媽媽', '青菜', '高麗菜', 90, 2, '台斤', true, '全聯'),
+        createRecord(104, `${prevYM}-18`, '爸爸', '青菜', '地瓜葉', 68, 2, '把', true, '全聯'),
+        createRecord(105, `${prevYM}-22`, '兒女', '日用品', '抽取式衛生紙', 299, null, null, true, '好市多'),
+        createRecord(201, `${curYM}-02`, '媽媽', '青菜', '地瓜葉', 56, 2, '把', true, '黃昏市場'),
+        createRecord(202, `${curYM}-03`, '爸爸', '肉類', '去骨雞腿肉', 250, 2, '台斤', false, '好市多'),
+        createRecord(203, `${curYM}-05`, '爸爸', '海鮮', '白蝦', 240, 1, '台斤', false, '好市多'),
+        createRecord(204, `${curYM}-06`, '兒女', '日用品', '洗碗精', 135, null, null, false, '全聯'),
+        createRecord(205, today, '媽媽', '青菜', '地瓜葉', 64, 2, '把', true, '全聯'),
+        createRecord(206, today, '爸爸', '肉類', '去骨雞腿肉', 280, 2, '台斤', false, '傳統市場')
+      ];
+    }
+
+    // ==========================================
+    // 3. Application State
+    // ==========================================
+    const nowInit = new Date();
+    const state = {
+      apiUrl: '',
+      urlBuyerParam: '',
+      largeFont: false,
+      activeTab: 'record',
+      formBuyer: '媽媽',
+      formCategory: '青菜',
+      formUnit: '把',
+      reportYear: nowInit.getFullYear(),
+      reportMonth: nowInit.getMonth() + 1,
+      priceCategory: '青菜',
+      priceItem: '地瓜葉',
+      priceUnit: '把',
+      showLocationCompare: false,
+      editingId: null,
+      editBuyer: '',
+      editCategory: '青菜',
+      editUnit: '台斤',
+      pendingDeleteId: null
+    };
+
+    // ==========================================
+    // 4. Cloud API Communication Layer
+    // ==========================================
+    function setLoading(show, text = '雲端同步中...') {
+      const overlay = document.getElementById('loading-overlay');
+      const label = document.getElementById('loading-text');
+      label.textContent = text;
+      if (show) {
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      } else {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }
+    }
+
+    function updateSyncStatusUI() {
+      const dot = document.getElementById('sync-dot');
+      const subtitle = document.getElementById('header-subtitle');
+      const banner = document.getElementById('demo-banner');
+      const refreshBtn = document.getElementById('btn-refresh');
+
+      if (state.apiUrl) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        const buyerBadge = state.urlBuyerParam ? `・${state.urlBuyerParam}專屬` : '';
+        subtitle.textContent = `雲端已同步${buyerBadge}`;
+        banner.classList.add('hidden');
+        refreshBtn.classList.remove('hidden');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+        subtitle.textContent = '本機預覽模式（未綁定試算表）';
+        banner.classList.remove('hidden');
+        refreshBtn.classList.add('hidden');
+      }
+    }
+
+    function applyCloudPayload(data) {
+      if (Array.isArray(data.buyers) && data.buyers.length > 0) {
+        buyers = data.buyers;
+      }
+      if (Array.isArray(data.locations)) {
+        locations = data.locations;
+      }
+      if (Array.isArray(data.records)) {
+        records = data.records;
+      }
+      // Respect ?buyer= parameter if present in URL
+      if (state.urlBuyerParam && buyers.includes(state.urlBuyerParam)) {
+        state.formBuyer = state.urlBuyerParam;
+      } else if (!buyers.includes(state.formBuyer) && buyers.length > 0) {
+        state.formBuyer = buyers[0];
+      }
+    }
+
+    async function syncFromCloud(showSuccessToast = false) {
+      if (!state.apiUrl) return;
+      setLoading(true, '正在讀取雲端公帳...');
+      try {
+        const sep = state.apiUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.apiUrl}${sep}action=init&_t=${Date.now()}`, {
+          method: 'GET',
+          redirect: 'follow'
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '讀取失敗');
+
+        applyCloudPayload(data);
+        refreshActiveTabUI();
+        if (showSuccessToast) showToast('已與 Google 試算表同步最新資料');
+      } catch (err) {
+        console.error(err);
+        showToast('雲端讀取失敗，請檢查網路或資料庫網址');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function postToCloud(action, payload, loadingMsg = '儲存中...') {
+      if (!state.apiUrl) return null;
+      setLoading(true, loadingMsg);
+      try {
+        const res = await fetch(state.apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, payload }),
+          redirect: 'follow'
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '寫入失敗');
+
+        applyCloudPayload(data);
+        return data;
+      } catch (err) {
+        console.error(err);
+        showToast('雲端儲存失敗，請稍後再試');
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function refreshActiveTabUI() {
+      renderFormControls();
+      renderTodayRecords();
+      if (state.activeTab === 'report') renderReportTab();
+      if (state.activeTab === 'price') renderPriceTab();
+    }
+
+    // ==========================================
+    // 5. Settings, Share Links & Large Font
+    // ==========================================
+    function toggleLargeFont() {
+      state.largeFont = !state.largeFont;
+      applyLargeFontUI();
+      try {
+        localStorage.setItem(STORAGE_FONT_KEY, state.largeFont ? '1' : '0');
+      } catch (ignore) {}
+      showToast(state.largeFont ? '已開啟大字體模式' : '已恢復標準字體');
+    }
+
+    function applyLargeFontUI() {
+      const btn = document.getElementById('btn-font-size');
+      if (state.largeFont) {
+        document.documentElement.classList.add('large-text');
+        btn.classList.add('bg-brand-500', 'text-white', 'border-brand-500');
+        btn.classList.remove('bg-surface', 'text-slate-600', 'border-slate-200');
+      } else {
+        document.documentElement.classList.remove('large-text');
+        btn.classList.remove('bg-brand-500', 'text-white', 'border-brand-500');
+        btn.classList.add('bg-surface', 'text-slate-600', 'border-slate-200');
+      }
+    }
+
+    function openSettingsModal() {
+      document.getElementById('settings-api-url').value = state.apiUrl || '';
+      renderShareLinks();
+      const modal = document.getElementById('settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById('settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveApiUrl() {
+      const url = document.getElementById('settings-api-url').value.trim();
+      if (!url || !url.startsWith('https://')) {
+        showToast('請輸入正確的 https:// 資料庫網址');
+        return;
+      }
+      state.apiUrl = url;
+      try {
+        localStorage.setItem(STORAGE_API_KEY, url);
+      } catch (ignore) {}
+      updateSyncStatusUI();
+      renderShareLinks();
+      await syncFromCloud(true);
+    }
+
+    function clearApiUrl() {
+      state.apiUrl = '';
+      try {
+        localStorage.removeItem(STORAGE_API_KEY);
+      } catch (ignore) {}
+      document.getElementById('settings-api-url').value = '';
+      records = buildSampleRecords();
+      updateSyncStatusUI();
+      renderShareLinks();
+      refreshActiveTabUI();
+      showToast('已切換回本機預覽模式');
+    }
+
+    function renderShareLinks() {
+      const section = document.getElementById('share-links-section');
+      const listEl = document.getElementById('share-links-list');
+      if (!state.apiUrl) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+
+      const baseUrl = window.location.origin + window.location.pathname;
+      const items = [
+        { label: '全家通用網址', url: `${baseUrl}?api=${encodeURIComponent(state.apiUrl)}` },
+        ...buyers.map(b => ({
+          label: `${b}專屬網址（自動選${b}）`,
+          url: `${baseUrl}?api=${encodeURIComponent(state.apiUrl)}&buyer=${encodeURIComponent(b)}`
+        }))
+      ];
+
+      listEl.innerHTML = items.map(item => `
+        <div class="flex items-center justify-between gap-2 bg-surface border border-slate-200 rounded-xl px-3 py-2.5">
+          <span class="text-xs font-bold text-slate-700 truncate">${escapeHtml(item.label)}</span>
+          <button type="button" onclick="copyText('${escapeJsStr(item.url)}', '${escapeJsStr(item.label)}')"
+            class="shrink-0 px-3 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold border border-brand-200 transition">
+            複製網址
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function copyText(text, label) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`已複製「${label}」`);
+      } catch (err) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(`已複製「${label}」`);
+      }
+    }
+
+    // ==========================================
+    // 6. Shared UI Helpers (Toast & Navigation)
+    // ==========================================
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      toastMsg.textContent = msg;
+      toast.classList.remove('hidden', 'toast-active');
+      void toast.offsetWidth;
+      toast.classList.add('toast-active');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('toast-active');
+      }, 2500);
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      const tabs = ['record', 'report', 'price'];
+
+      tabs.forEach(t => {
+        const section = document.getElementById(`tab-${t}`);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (t === tabName) {
+          section.classList.remove('hidden');
+          navBtn.classList.add('text-brand-600', 'bg-brand-50');
+          navBtn.classList.remove('text-slate-400', 'hover:text-slate-600');
+        } else {
+          section.classList.add('hidden');
+          navBtn.classList.remove('text-brand-600', 'bg-brand-50');
+          navBtn.classList.add('text-slate-400', 'hover:text-slate-600');
+        }
+      });
+
+      if (tabName === 'record') {
+        renderFormControls();
+        renderTodayRecords();
+      } else if (tabName === 'report') {
+        renderReportTab();
+      } else if (tabName === 'price') {
+        renderPriceTab();
+      }
+    }
+
+    // ==========================================
+    // 7. Tab 1: Quick Entry Form & Today's List
+    // ==========================================
+    function renderLocationChips() {
+      const currentVal = document.getElementById('input-location').value.trim();
+      document.getElementById('location-suggestions').innerHTML = locations.map(loc => {
+        const active = currentVal === loc;
+        return `
+          <button type="button" onclick="pickLocation('${escapeJsStr(loc)}')"
+            class="px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface hover:bg-brand-50 text-slate-600 hover:text-brand-700 border-slate-200 hover:border-brand-200'
+            }">${escapeHtml(loc)}</button>
+        `;
+      }).join('');
+    }
+
+    function pickLocation(loc) {
+      const input = document.getElementById('input-location');
+      input.value = input.value.trim() === loc ? '' : loc;
+      renderLocationChips();
+    }
+
+    function renderFormControls() {
+      if (!buyers.includes(state.formBuyer) && buyers.length > 0) {
+        state.formBuyer = buyers[0];
+      }
+
+      const buyerContainer = document.getElementById('buyer-buttons');
+      buyerContainer.className = `grid ${getBuyerGridColsClass(buyers.length)} ${buyers.length >= 4 ? 'gap-2' : 'gap-2.5'}`;
+      buyerContainer.innerHTML = buyers.map(b => {
+        const active = state.formBuyer === b;
+        return `
+          <button type="button" onclick="selectFormBuyer('${escapeJsStr(b)}')"
+            class="py-2.5 px-1.5 rounded-xl text-sm font-bold border truncate transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(b)}</button>
+        `;
+      }).join('');
+
+      document.getElementById('category-buttons').innerHTML = CATEGORIES.map(cat => {
+        const active = state.formCategory === cat;
+        return `
+          <button type="button" onclick="selectFormCategory('${escapeJsStr(cat)}')"
+            class="py-2.5 px-2 rounded-xl text-sm font-bold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(cat)}</button>
+        `;
+      }).join('');
+
+      const histItems = records
+        .filter(r => r.category === state.formCategory)
+        .map(r => r.item);
+      const suggestions = [...new Set([...(CATEGORY_SUGGESTIONS[state.formCategory] || []), ...histItems])].slice(0, 8);
+
+      document.getElementById('item-suggestions').innerHTML = suggestions.map(item => `
+        <button type="button" onclick="pickSuggestion('${escapeJsStr(item)}')"
+          class="px-3 py-1.5 rounded-full text-xs font-semibold bg-surface hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 hover:border-brand-200 transition">
+          ${escapeHtml(item)}
+        </button>
+      `).join('');
+
+      renderLocationChips();
+
+      const allowedUnits = getAvailableUnits(state.formCategory);
+      if (!allowedUnits.includes(state.formUnit)) {
+        state.formUnit = allowedUnits[0];
+      }
+
+      document.getElementById('form-unit-buttons').innerHTML = allowedUnits.map(u => {
+        const active = state.formUnit === u;
+        return `
+          <button type="button" onclick="selectFormUnit('${escapeJsStr(u)}')"
+            class="flex-1 py-3 rounded-xl text-sm font-bold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(u)}</button>
+        `;
+      }).join('');
+
+      updateItemHistoricalAverage();
+      updateUnitPricePreview();
+    }
+
+    function renderTodayRecords() {
+      const selectedDate = document.getElementById('input-date').value || getTodayString();
+      const isToday = selectedDate === getTodayString();
+      const shortDate = selectedDate.slice(5).replace('-', '/');
+
+      document.getElementById('today-list-title').textContent = isToday
+        ? `今日已記清單（${shortDate}）`
+        : `${shortDate} 已記清單`;
+
+      const dayRecs = records
+        .filter(r => r.date === selectedDate)
+        .sort((a, b) => b.id - a.id);
+
+      const daySum = dayRecs.reduce((s, r) => s + r.totalPrice, 0);
+      document.getElementById('today-list-total').textContent = dayRecs.length > 0
+        ? `${dayRecs.length} 筆・共 $${Math.round(daySum).toLocaleString()}`
+        : '尚無紀錄';
+
+      const listEl = document.getElementById('today-records-list');
+      if (dayRecs.length === 0) {
+        listEl.innerHTML = '<p class="py-4 text-center text-xs text-slate-400">這一天還沒有記帳紀錄，存檔後會立刻顯示在這裡</p>';
+        return;
+      }
+
+      listEl.innerHTML = dayRecs.map(r => {
+        const locText = r.location ? `・${r.location}` : '';
+        const qtyText = r.qty && r.unit ? `・${r.qty}${r.unit}` : '';
+        return `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(r.item)}</p>
+              <p class="text-xs text-slate-400 truncate">${escapeHtml(r.buyer)}・${escapeHtml(r.category)}${escapeHtml(locText)}${escapeHtml(qtyText)}</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <span class="font-bold text-sm text-slate-800 mr-1">$${Math.round(r.totalPrice).toLocaleString()}</span>
+              <button type="button" onclick="openEditModal(${r.id})" title="修改"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                </svg>
+              </button>
+              <button type="button" onclick="askDeleteRecord(${r.id})" title="刪除"
+                class="p-1.5 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectFormBuyer(buyer) {
+      state.formBuyer = buyer;
+      renderFormControls();
+    }
+
+    function selectFormCategory(cat) {
+      state.formCategory = cat;
+      const allowed = getAvailableUnits(cat);
+      if (!allowed.includes(state.formUnit)) {
+        state.formUnit = allowed[0];
+      }
+      renderFormControls();
+    }
+
+    function selectFormUnit(unit) {
+      state.formUnit = unit;
+      renderFormControls();
+    }
+
+    function pickSuggestion(item) {
+      document.getElementById('input-item').value = item;
+      handleItemInput();
+    }
+
+    function handleItemInput() {
+      updateItemHistoricalAverage();
+      updateUnitPricePreview();
+    }
+
+    function getItemHistoricalStats(itemName) {
+      const trimmed = (itemName || '').trim();
+      if (!trimmed) return null;
+
+      const matched = records.filter(r => r.item === trimmed);
+      if (matched.length === 0) return null;
+
+      const calcAvg = (arr) => arr.length
+        ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10
+        : null;
+
+      const jins = matched.map(r => r.unitPriceJin).filter(v => v !== null);
+      const kgs = matched.map(r => r.unitPriceKg).filter(v => v !== null);
+      const bunches = matched.map(r => r.unitPriceBunch).filter(v => v !== null);
+      const totals = matched.map(r => r.totalPrice);
+
+      return {
+        count: matched.length,
+        avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length),
+        avgJin: calcAvg(jins),
+        avgKg: calcAvg(kgs),
+        avgBunch: calcAvg(bunches)
+      };
+    }
+
+    function updateItemHistoricalAverage() {
+      const itemName = document.getElementById('input-item').value.trim();
+      const card = document.getElementById('item-avg-card');
+      const titleEl = document.getElementById('item-avg-title');
+      const detailEl = document.getElementById('item-avg-detail');
+
+      const stats = getItemHistoricalStats(itemName);
+      if (!stats) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      const parts = [];
+      if (stats.avgJin !== null) parts.push(`約 $${stats.avgJin}/台斤`);
+      if (stats.avgKg !== null) parts.push(`$${stats.avgKg}/公斤`);
+      if (stats.avgBunch !== null) parts.push(`約 $${stats.avgBunch}/把`);
+      if (parts.length === 0) parts.push(`平均每次花費 $${stats.avgTotal}`);
+
+      titleEl.textContent = `「${itemName}」歷史平均行情（共 ${stats.count} 筆）`;
+      detailEl.textContent = parts.join(' ｜ ');
+      card.classList.remove('hidden');
+    }
+
+    function updateUnitPricePreview() {
+      const price = parseFloat(document.getElementById('input-price').value);
+      const qty = parseFloat(document.getElementById('input-qty').value);
+      const itemName = document.getElementById('input-item').value.trim();
+      const previewEl = document.getElementById('unit-price-preview');
+      const textEl = document.getElementById('unit-price-preview-text');
+      const badgeEl = document.getElementById('unit-price-compare-badge');
+
+      if (!price || price <= 0 || !qty || qty <= 0) {
+        previewEl.classList.add('hidden');
+        return;
+      }
+
+      const unitPrice = Math.round((price / qty) * 10) / 10;
+      textEl.textContent = `$${unitPrice} / ${state.formUnit}`;
+      previewEl.classList.remove('hidden');
+
+      const stats = getItemHistoricalStats(itemName);
+      let histAvg = null;
+      if (stats) {
+        if (state.formUnit === '台斤') histAvg = stats.avgJin;
+        else if (state.formUnit === '公斤') histAvg = stats.avgKg;
+        else if (state.formUnit === '把') histAvg = stats.avgBunch;
+      }
+
+      if (histAvg !== null && histAvg > 0) {
+        const diffRatio = (unitPrice - histAvg) / histAvg;
+        badgeEl.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold';
+        if (diffRatio <= -0.05) {
+          badgeEl.textContent = '比平均便宜';
+          badgeEl.classList.add('bg-emerald-100', 'text-emerald-700');
+        } else if (diffRatio >= 0.05) {
+          badgeEl.textContent = '略高於平均';
+          badgeEl.classList.add('bg-amber-100', 'text-amber-700');
+        } else {
+          badgeEl.textContent = '符合行情';
+          badgeEl.classList.add('bg-slate-200', 'text-slate-700');
+        }
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+      }
+    }
+
+    async function handleSaveRecord(event) {
+      event.preventDefault();
+
+      const date = document.getElementById('input-date').value;
+      const item = document.getElementById('input-item').value.trim();
+      const location = document.getElementById('input-location').value.trim();
+      const totalPrice = parseFloat(document.getElementById('input-price').value);
+      const qtyRaw = document.getElementById('input-qty').value;
+      const qty = qtyRaw ? parseFloat(qtyRaw) : null;
+      const unit = qty && qty > 0 ? state.formUnit : null;
+      const settled = document.getElementById('input-settled').checked;
+
+      if (!date || !item || !totalPrice || totalPrice <= 0) {
+        showToast('請完整填寫日期、品項與總金額');
+        return;
+      }
+
+      const newRec = createRecord(
+        Date.now(),
+        date,
+        state.formBuyer,
+        state.formCategory,
+        item,
+        totalPrice,
+        qty,
+        unit,
+        settled,
+        location
+      );
+
+      if (state.apiUrl) {
+        const res = await postToCloud('addRecord', newRec, '正在存入雲端公帳...');
+        if (!res) return;
+      } else {
+        records.push(newRec);
+      }
+
+      document.getElementById('input-item').value = '';
+      document.getElementById('input-price').value = '';
+      document.getElementById('input-qty').value = '';
+      document.getElementById('input-settled').checked = false;
+
+      const [y, m] = date.split('-').map(Number);
+      if (y && m) {
+        state.reportYear = y;
+        state.reportMonth = m;
+      }
+
+      renderFormControls();
+      renderTodayRecords();
+      showToast(`已存入：${item} $${totalPrice}`);
+    }
+
+    // ==========================================
+    // 8. Buyer & Location Management Modals
+    // ==========================================
+    function openBuyerModal() {
+      draftBuyers = buyers.map(name => ({ original: name, current: name }));
+      renderBuyerManageList();
+      document.getElementById('new-buyer-input').value = '';
+      const modal = document.getElementById('buyer-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBuyerModal() {
+      const modal = document.getElementById('buyer-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderBuyerManageList() {
+      document.getElementById('buyer-manage-list').innerHTML = draftBuyers.map((entry, idx) => `
+        <div class="flex items-center gap-2">
+          <input type="text" value="${escapeHtml(entry.current)}" maxlength="10"
+            oninput="updateDraftBuyer(${idx}, this.value)"
+            class="flex-1 bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+          <button type="button" onclick="removeDraftBuyer(${idx})"
+            ${draftBuyers.length <= 1 ? 'disabled' : ''}
+            class="p-2.5 rounded-xl border border-slate-200 text-slate-400 hover:text-rose-500 hover:border-rose-200 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none transition"
+            title="移除成員">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function updateDraftBuyer(idx, value) {
+      if (draftBuyers[idx]) draftBuyers[idx].current = value;
+    }
+
+    function addDraftBuyer() {
+      const input = document.getElementById('new-buyer-input');
+      const name = input.value.trim();
+      if (!name) return;
+      if (draftBuyers.some(b => b.current.trim() === name)) {
+        showToast('已經有這個成員名稱囉');
+        return;
+      }
+      draftBuyers.push({ original: null, current: name });
+      input.value = '';
+      renderBuyerManageList();
+    }
+
+    function removeDraftBuyer(idx) {
+      if (draftBuyers.length <= 1) return;
+      draftBuyers.splice(idx, 1);
+      renderBuyerManageList();
+    }
+
+    async function saveBuyerChanges() {
+      const cleaned = draftBuyers
+        .map(b => ({ original: b.original, current: b.current.trim() }))
+        .filter(b => b.current.length > 0);
+
+      if (cleaned.length === 0) {
+        showToast('至少需要保留一位採買成員');
+        return;
+      }
+
+      const uniqueNames = [...new Set(cleaned.map(b => b.current))];
+      if (uniqueNames.length !== cleaned.length) {
+        showToast('成員名稱不能重複喔');
+        return;
+      }
+
+      const renames = cleaned
+        .filter(e => e.original && e.original !== e.current)
+        .map(e => ({ from: e.original, to: e.current }));
+
+      if (state.apiUrl) {
+        const res = await postToCloud('saveBuyers', { buyers: uniqueNames, renames }, '正在更新成員設定...');
+        if (!res) return;
+      } else {
+        renames.forEach(pair => {
+          records.forEach(r => { if (r.buyer === pair.from) r.buyer = pair.to; });
+          if (state.formBuyer === pair.from) state.formBuyer = pair.to;
+        });
+        buyers = uniqueNames;
+      }
+
+      if (!buyers.includes(state.formBuyer)) state.formBuyer = buyers[0];
+      closeBuyerModal();
+      refreshActiveTabUI();
+      showToast('已更新採買成員設定');
+    }
+
+    // --- Location Management ---
+    function openLocationModal() {
+      draftLocations = locations.map(name => ({ original: name, current: name }));
+      renderLocationManageList();
+      document.getElementById('new-location-input').value = '';
+      const modal = document.getElementById('location-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeLocationModal() {
+      const modal = document.getElementById('location-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderLocationManageList() {
+      const listEl = document.getElementById('location-manage-list');
+      if (draftLocations.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">尚未設定常用地點，可由下方新增</p>';
+        return;
+      }
+      listEl.innerHTML = draftLocations.map((entry, idx) => `
+        <div class="flex items-center gap-2">
+          <input type="text" value="${escapeHtml(entry.current)}" maxlength="15"
+            oninput="updateDraftLocation(${idx}, this.value)"
+            class="flex-1 bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+          <button type="button" onclick="removeDraftLocation(${idx})"
+            class="p-2.5 rounded-xl border border-slate-200 text-slate-400 hover:text-rose-500 hover:border-rose-200 hover:bg-rose-50 transition"
+            title="移除地點">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function updateDraftLocation(idx, value) {
+      if (draftLocations[idx]) draftLocations[idx].current = value;
+    }
+
+    function addDraftLocation() {
+      const input = document.getElementById('new-location-input');
+      const name = input.value.trim();
+      if (!name) return;
+      if (draftLocations.some(loc => loc.current.trim() === name)) {
+        showToast('已經有這個購買地點囉');
+        return;
+      }
+      draftLocations.push({ original: null, current: name });
+      input.value = '';
+      renderLocationManageList();
+    }
+
+    function removeDraftLocation(idx) {
+      draftLocations.splice(idx, 1);
+      renderLocationManageList();
+    }
+
+    async function saveLocationChanges() {
+      const cleaned = draftLocations
+        .map(loc => ({ original: loc.original, current: loc.current.trim() }))
+        .filter(loc => loc.current.length > 0);
+
+      const uniqueNames = [...new Set(cleaned.map(loc => loc.current))];
+      if (uniqueNames.length !== cleaned.length) {
+        showToast('購買地點名稱不能重複喔');
+        return;
+      }
+
+      const renames = cleaned
+        .filter(e => e.original && e.original !== e.current)
+        .map(e => ({ from: e.original, to: e.current }));
+
+      const locInput = document.getElementById('input-location');
+      const curVal = locInput.value.trim();
+
+      if (state.apiUrl) {
+        const res = await postToCloud('saveLocations', { locations: uniqueNames, renames }, '正在更新常用地點...');
+        if (!res) return;
+      } else {
+        renames.forEach(pair => {
+          records.forEach(r => { if (r.location === pair.from) r.location = pair.to; });
+        });
+        locations = uniqueNames;
+      }
+
+      renames.forEach(pair => {
+        if (curVal === pair.from) locInput.value = pair.to;
+      });
+
+      closeLocationModal();
+      refreshActiveTabUI();
+      showToast('已更新常用購買地點');
+    }
+
+    // ==========================================
+    // 9. Tab 2: Monthly Report & Settlement
+    // ==========================================
+    function changeReportMonth(delta) {
+      state.reportMonth += delta;
+      if (state.reportMonth > 12) {
+        state.reportMonth = 1;
+        state.reportYear += 1;
+      } else if (state.reportMonth < 1) {
+        state.reportMonth = 12;
+        state.reportYear -= 1;
+      }
+      renderReportTab();
+    }
+
+    function getCurrentMonthRecords() {
+      const prefix = `${state.reportYear}-${String(state.reportMonth).padStart(2, '0')}`;
+      return records
+        .filter(r => r.date.startsWith(prefix))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    }
+
+    async function toggleSettled(id) {
+      const rec = records.find(r => r.id === id);
+      if (!rec) return;
+      const nextSettled = !rec.settled;
+
+      if (state.apiUrl) {
+        const res = await postToCloud('toggleSettled', { id, settled: nextSettled }, '更新支付狀態...');
+        if (!res) return;
+      } else {
+        rec.settled = nextSettled;
+      }
+
+      renderReportTab();
+      showToast(nextSettled ? `已標記「${rec.item}」公帳已付` : `已標記「${rec.item}」待結清`);
+    }
+
+    async function settleBuyerMonth(buyerName) {
+      const monthRecs = getCurrentMonthRecords().filter(r => r.buyer === buyerName && !r.settled);
+      if (monthRecs.length === 0) return;
+      const yearMonth = `${state.reportYear}-${String(state.reportMonth).padStart(2, '0')}`;
+
+      if (state.apiUrl) {
+        const res = await postToCloud('settleBuyerMonth', { buyer: buyerName, yearMonth }, '正在一鍵結清...');
+        if (!res) return;
+      } else {
+        monthRecs.forEach(r => { r.settled = true; });
+      }
+
+      renderReportTab();
+      showToast(`已結清 ${buyerName} 本月 ${monthRecs.length} 筆代墊！`);
+    }
+
+    // --- Safe Delete Confirmation Modal (No native confirm()) ---
+    function askDeleteRecord(id) {
+      const rec = records.find(r => r.id === id);
+      if (!rec) return;
+      state.pendingDeleteId = id;
+      document.getElementById('delete-confirm-desc').textContent =
+        `${rec.date}・${rec.buyer}・${rec.item}（$${Math.round(rec.totalPrice).toLocaleString()}）刪除後將無法復原。`;
+      const modal = document.getElementById('delete-confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDeleteConfirmModal() {
+      state.pendingDeleteId = null;
+      const modal = document.getElementById('delete-confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function confirmDeleteRecord() {
+      if (state.pendingDeleteId === null) return;
+      const id = state.pendingDeleteId;
+      const target = records.find(r => r.id === id);
+      closeDeleteConfirmModal();
+
+      if (state.apiUrl) {
+        const res = await postToCloud('deleteRecord', { id }, '正在刪除紀錄...');
+        if (!res) return;
+      } else {
+        const idx = records.findIndex(r => r.id === id);
+        if (idx !== -1) records.splice(idx, 1);
+      }
+
+      refreshActiveTabUI();
+      showToast(`已刪除：${target ? target.item : '紀錄'}`);
+    }
+
+    function renderReportTab() {
+      document.getElementById('report-month-label').textContent = `${state.reportYear}年${state.reportMonth}月`;
+      const monthRecs = getCurrentMonthRecords();
+
+      const total = monthRecs.reduce((sum, r) => sum + r.totalPrice, 0);
+      const settledTotal = monthRecs.filter(r => r.settled).reduce((sum, r) => sum + r.totalPrice, 0);
+      const pendingTotal = total - settledTotal;
+
+      document.getElementById('report-total-amount').textContent = Math.round(total).toLocaleString();
+      document.getElementById('report-settled-total').textContent = `$${Math.round(settledTotal).toLocaleString()}`;
+      document.getElementById('report-pending-total').textContent = `$${Math.round(pendingTotal).toLocaleString()}`;
+
+      const buyerNamesInReport = [...new Set([...buyers, ...monthRecs.map(r => r.buyer)])];
+      const trackerEl = document.getElementById('settlement-tracker');
+
+      if (monthRecs.length === 0) {
+        trackerEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">本月尚無支出紀錄</p>';
+      } else {
+        trackerEl.innerHTML = buyerNamesInReport.map(name => {
+          const personRecs = monthRecs.filter(r => r.buyer === name);
+          const pTotal = personRecs.reduce((s, r) => s + r.totalPrice, 0);
+          const pPending = personRecs.filter(r => !r.settled).reduce((s, r) => s + r.totalPrice, 0);
+          const pSettled = pTotal - pPending;
+
+          return `
+            <div class="flex items-center justify-between bg-surface rounded-xl px-3.5 py-3 border border-slate-100">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm text-slate-800">${escapeHtml(name)}</span>
+                  <span class="text-xs text-slate-400">共 $${Math.round(pTotal).toLocaleString()}</span>
+                </div>
+                <p class="text-xs mt-0.5 ${pPending > 0 ? 'text-amber-600 font-semibold' : 'text-emerald-600 font-medium'}">
+                  ${pPending > 0
+                    ? `待公帳給付 $${Math.round(pPending).toLocaleString()}（已付 $${Math.round(pSettled).toLocaleString()}）`
+                    : (pTotal > 0 ? '本月已全數結清 ✓' : '本月無支出')}
+                </p>
+              </div>
+              ${pPending > 0 ? `
+                <button type="button" onclick="settleBuyerMonth('${escapeJsStr(name)}')"
+                  class="shrink-0 ml-2 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition">
+                  一鍵結清
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const catTotals = {};
+      monthRecs.forEach(r => {
+        catTotals[r.category] = (catTotals[r.category] || 0) + r.totalPrice;
+      });
+      const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+
+      const wrapper = document.getElementById('doughnut-wrapper');
+      const emptyChart = document.getElementById('report-empty-chart');
+      const legendEl = document.getElementById('category-legend');
+
+      if (sortedCats.length === 0) {
+        wrapper.classList.add('hidden');
+        emptyChart.classList.remove('hidden');
+        legendEl.innerHTML = '';
+        if (categoryChartInstance) {
+          categoryChartInstance.destroy();
+          categoryChartInstance = null;
+        }
+      } else {
+        wrapper.classList.remove('hidden');
+        emptyChart.classList.add('hidden');
+
+        const ctx = document.getElementById('categoryChart').getContext('2d');
+        if (categoryChartInstance) categoryChartInstance.destroy();
+
+        categoryChartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: sortedCats.map(([cat]) => cat),
+            datasets: [{
+              data: sortedCats.map(([, val]) => val),
+              backgroundColor: sortedCats.map(([cat]) => CATEGORY_COLORS[cat] || '#94A3B8'),
+              borderWidth: 2,
+              borderColor: '#FFFFFF',
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (context) => {
+                    const val = context.raw;
+                    const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+                    return ` ${context.label}: $${Math.round(val).toLocaleString()} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+
+        legendEl.innerHTML = sortedCats.map(([cat, val]) => {
+          const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+          const color = CATEGORY_COLORS[cat] || '#94A3B8';
+          return `
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${color}"></span>
+                <span class="font-semibold text-slate-700">${escapeHtml(cat)}</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-semibold text-slate-400">${pct}%</span>
+                <span class="font-bold text-slate-800 w-20 text-right">$${Math.round(val).toLocaleString()}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('report-count').textContent = `${monthRecs.length} 筆`;
+      const listEl = document.getElementById('report-list');
+
+      if (monthRecs.length === 0) {
+        listEl.innerHTML = '<p class="py-8 text-center text-sm text-slate-400">本月尚無支出明細</p>';
+      } else {
+        listEl.innerHTML = monthRecs.map(r => {
+          const color = CATEGORY_COLORS[r.category] || '#94A3B8';
+          const shortDate = r.date.slice(5).replace('-', '/');
+          const locText = r.location ? `・${r.location}` : '';
+          const qtyText = r.qty && r.unit ? `・${r.qty}${r.unit}` : '';
+          return `
+            <div class="py-3 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-800 truncate">${escapeHtml(r.item)}</span>
+                    <button type="button" onclick="toggleSettled(${r.id})"
+                      class="px-2 py-0.5 rounded-full text-[11px] font-bold transition ${
+                        r.settled
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+                      }">
+                      ${r.settled ? '公帳已付' : '未結清'}
+                    </button>
+                  </div>
+                  <p class="text-xs text-slate-400 mt-0.5 truncate">
+                    ${shortDate}・${escapeHtml(r.buyer)}・${escapeHtml(r.category)}${escapeHtml(locText)}${escapeHtml(qtyText)}
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <span class="font-bold text-slate-800 text-sm w-14 text-right">$${Math.round(r.totalPrice).toLocaleString()}</span>
+                <button type="button" onclick="openEditModal(${r.id})" title="修改此筆紀錄"
+                  class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                  </svg>
+                </button>
+                <button type="button" onclick="askDeleteRecord(${r.id})" title="刪除此筆紀錄"
+                  class="p-1.5 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // ==========================================
+    // 10. Edit Record Modal Logic
+    // ==========================================
+    function openEditModal(id) {
+      const rec = records.find(r => r.id === id);
+      if (!rec) return;
+
+      state.editingId = rec.id;
+      state.editBuyer = rec.buyer;
+      state.editCategory = rec.category;
+      state.editUnit = rec.unit || (rec.category === '青菜' ? '把' : '台斤');
+
+      document.getElementById('edit-date').value = rec.date;
+      document.getElementById('edit-item').value = rec.item;
+      document.getElementById('edit-location').value = rec.location || '';
+      document.getElementById('edit-price').value = rec.totalPrice;
+      document.getElementById('edit-qty').value = rec.qty !== null ? rec.qty : '';
+      document.getElementById('edit-settled').checked = Boolean(rec.settled);
+
+      renderEditModalControls();
+      renderEditLocationChips();
+
+      const modal = document.getElementById('edit-record-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      state.editingId = null;
+      const modal = document.getElementById('edit-record-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderEditLocationChips() {
+      const currentVal = document.getElementById('edit-location').value.trim();
+      document.getElementById('edit-location-suggestions').innerHTML = locations.map(loc => {
+        const active = currentVal === loc;
+        return `
+          <button type="button" onclick="pickEditLocation('${escapeJsStr(loc)}')"
+            class="px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500'
+                : 'bg-surface hover:bg-brand-50 text-slate-600 border-slate-200'
+            }">${escapeHtml(loc)}</button>
+        `;
+      }).join('');
+    }
+
+    function pickEditLocation(loc) {
+      const input = document.getElementById('edit-location');
+      input.value = input.value.trim() === loc ? '' : loc;
+      renderEditLocationChips();
+    }
+
+    function renderEditModalControls() {
+      const editBuyerOptions = [...new Set([...buyers, state.editBuyer].filter(Boolean))];
+      const editBuyerContainer = document.getElementById('edit-buyer-buttons');
+      editBuyerContainer.className = `grid ${getBuyerGridColsClass(editBuyerOptions.length)} gap-2`;
+      editBuyerContainer.innerHTML = editBuyerOptions.map(b => {
+        const active = state.editBuyer === b;
+        return `
+          <button type="button" onclick="selectEditBuyer('${escapeJsStr(b)}')"
+            class="py-2 px-1.5 rounded-xl text-sm font-bold border truncate transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(b)}</button>
+        `;
+      }).join('');
+
+      document.getElementById('edit-category-buttons').innerHTML = CATEGORIES.map(cat => {
+        const active = state.editCategory === cat;
+        return `
+          <button type="button" onclick="selectEditCategory('${escapeJsStr(cat)}')"
+            class="py-2 px-2 rounded-xl text-xs font-bold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(cat)}</button>
+        `;
+      }).join('');
+
+      const allowedUnits = getAvailableUnits(state.editCategory);
+      if (!allowedUnits.includes(state.editUnit)) {
+        state.editUnit = allowedUnits[0];
+      }
+
+      document.getElementById('edit-unit-buttons').innerHTML = allowedUnits.map(u => {
+        const active = state.editUnit === u;
+        return `
+          <button type="button" onclick="selectEditUnit('${escapeJsStr(u)}')"
+            class="flex-1 py-2.5 rounded-xl text-xs font-bold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(u)}</button>
+        `;
+      }).join('');
+    }
+
+    function selectEditBuyer(buyer) {
+      state.editBuyer = buyer;
+      renderEditModalControls();
+    }
+
+    function selectEditCategory(cat) {
+      state.editCategory = cat;
+      const allowedUnits = getAvailableUnits(cat);
+      if (!allowedUnits.includes(state.editUnit)) {
+        state.editUnit = allowedUnits[0];
+      }
+      renderEditModalControls();
+    }
+
+    function selectEditUnit(unit) {
+      state.editUnit = unit;
+      renderEditModalControls();
+    }
+
+    async function saveEditedRecord(event) {
+      event.preventDefault();
+      if (state.editingId === null) return;
+
+      const date = document.getElementById('edit-date').value;
+      const item = document.getElementById('edit-item').value.trim();
+      const location = document.getElementById('edit-location').value.trim();
+      const totalPrice = parseFloat(document.getElementById('edit-price').value);
+      const qtyRaw = document.getElementById('edit-qty').value;
+      const qty = qtyRaw ? parseFloat(qtyRaw) : null;
+      const unit = qty && qty > 0 ? state.editUnit : null;
+      const settled = document.getElementById('edit-settled').checked;
+
+      if (!date || !item || !totalPrice || totalPrice <= 0) {
+        showToast('請完整填寫日期、品項與總金額');
+        return;
+      }
+
+      const updated = createRecord(
+        state.editingId,
+        date,
+        state.editBuyer,
+        state.editCategory,
+        item,
+        totalPrice,
+        qty,
+        unit,
+        settled,
+        location
+      );
+
+      if (state.apiUrl) {
+        const res = await postToCloud('updateRecord', updated, '正在儲存修改...');
+        if (!res) return;
+      } else {
+        const idx = records.findIndex(r => r.id === state.editingId);
+        if (idx !== -1) records[idx] = updated;
+      }
+
+      closeEditModal();
+      refreshActiveTabUI();
+      showToast(`已更新：${item} $${totalPrice}`);
+    }
+
+    // ==========================================
+    // 11. Tab 3: Price Analysis & Collapsible Compare
+    // ==========================================
+    function getPricedRecords() {
+      return records.filter(r =>
+        r.unitPriceJin !== null || r.unitPriceKg !== null || r.unitPriceBunch !== null
+      );
+    }
+
+    function selectPriceCategory(cat) {
+      state.priceCategory = cat;
+      renderPriceTab();
+    }
+
+    function handlePriceItemChange() {
+      state.priceItem = document.getElementById('price-item-select').value;
+      renderPriceUnitAndChart();
+    }
+
+    function selectPriceUnit(unit) {
+      state.priceUnit = unit;
+      renderPriceUnitAndChart();
+    }
+
+    function toggleLocationCompare() {
+      state.showLocationCompare = !state.showLocationCompare;
+      syncLocationCompareVisibility();
+    }
+
+    function syncLocationCompareVisibility() {
+      const bodyEl = document.getElementById('location-compare-body');
+      const textEl = document.getElementById('location-compare-toggle-text');
+      const chevronEl = document.getElementById('location-compare-chevron');
+      if (!bodyEl || !textEl || !chevronEl) return;
+
+      if (state.showLocationCompare) {
+        bodyEl.classList.remove('hidden');
+        textEl.textContent = '隱藏';
+        chevronEl.classList.add('rotate-180');
+      } else {
+        bodyEl.classList.add('hidden');
+        textEl.textContent = '顯示';
+        chevronEl.classList.remove('rotate-180');
+      }
+    }
+
+    function renderPriceTab() {
+      const pricedRecords = getPricedRecords();
+      const availableCategories = CATEGORIES.filter(cat =>
+        pricedRecords.some(r => r.category === cat)
+      );
+
+      if (availableCategories.length === 0) {
+        document.getElementById('price-category-buttons').innerHTML =
+          '<span class="text-xs text-slate-400">尚無含重量/數量的紀錄</span>';
+        document.getElementById('price-item-select').innerHTML =
+          '<option value="">無可查詢品項</option>';
+        document.getElementById('price-unit-buttons').innerHTML = '';
+        renderEmptyPriceChart();
+        return;
+      }
+
+      if (!availableCategories.includes(state.priceCategory)) {
+        state.priceCategory = availableCategories[0];
+      }
+
+      document.getElementById('price-category-buttons').innerHTML = availableCategories.map(cat => {
+        const active = state.priceCategory === cat;
+        return `
+          <button type="button" onclick="selectPriceCategory('${escapeJsStr(cat)}')"
+            class="px-4 py-2 rounded-xl text-sm font-bold border whitespace-nowrap transition shrink-0 ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">${escapeHtml(cat)}</button>
+        `;
+      }).join('');
+
+      const itemsInCat = [...new Set(
+        pricedRecords
+          .filter(r => r.category === state.priceCategory)
+          .map(r => r.item)
+      )];
+
+      if (!itemsInCat.includes(state.priceItem)) {
+        state.priceItem = itemsInCat[0] || '';
+      }
+
+      const selectEl = document.getElementById('price-item-select');
+      selectEl.innerHTML = itemsInCat.map(item => `
+        <option value="${escapeHtml(item)}" ${item === state.priceItem ? 'selected' : ''}>${escapeHtml(item)}</option>
+      `).join('');
+
+      renderPriceUnitAndChart();
+    }
+
+    function renderEmptyPriceChart() {
+      document.getElementById('kpi-min').textContent = '--';
+      document.getElementById('kpi-avg').textContent = '--';
+      document.getElementById('kpi-latest').textContent = '--';
+      document.getElementById('price-chart-count').textContent = '0 筆';
+      document.getElementById('location-compare-card').classList.add('hidden');
+      document.getElementById('line-chart-wrapper').classList.add('hidden');
+      document.getElementById('price-empty-state').classList.remove('hidden');
+      document.getElementById('empty-unit-name').textContent = state.priceUnit;
+      if (priceLineChartInstance) {
+        priceLineChartInstance.destroy();
+        priceLineChartInstance = null;
+      }
+    }
+
+    function renderLocationComparison(series) {
+      const cardEl = document.getElementById('location-compare-card');
+      const listEl = document.getElementById('location-compare-list');
+      const summaryEl = document.getElementById('location-compare-summary');
+
+      const groups = {};
+      series.forEach(s => {
+        const locName = s.location || '未填寫地點';
+        if (!groups[locName]) groups[locName] = [];
+        groups[locName].push(s.price);
+      });
+
+      const entries = Object.entries(groups).map(([loc, prices]) => ({
+        location: loc,
+        avg: Math.round((prices.reduce((a, b) => a + b, 0) / prices.length) * 10) / 10,
+        count: prices.length
+      })).sort((a, b) => a.avg - b.avg);
+
+      if (entries.length === 0) {
+        cardEl.classList.add('hidden');
+        return;
+      }
+
+      cardEl.classList.remove('hidden');
+      summaryEl.textContent = `${entries.length} 個地點`;
+      syncLocationCompareVisibility();
+      const maxAvg = Math.max(...entries.map(e => e.avg));
+
+      listEl.innerHTML = entries.map((entry, idx) => {
+        const isCheapest = idx === 0 && entries.length > 1;
+        const barPct = maxAvg > 0 ? Math.max(18, Math.round((entry.avg / maxAvg) * 100)) : 100;
+        return `
+          <div class="bg-surface rounded-xl px-3.5 py-2.5 border ${isCheapest ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-100'}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-bold text-sm text-slate-800 truncate">${escapeHtml(entry.location)}</span>
+                ${isCheapest ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 shrink-0">最划算</span>' : ''}
+                <span class="text-xs text-slate-400 shrink-0">(${entry.count}筆)</span>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-sm font-bold ${isCheapest ? 'text-emerald-700' : 'text-slate-800'}">均價 $${entry.avg}</span>
+              </div>
+            </div>
+            <div class="mt-2 h-1.5 w-full bg-slate-200/70 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all ${isCheapest ? 'bg-emerald-500' : 'bg-brand-500/60'}" style="width: ${barPct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPriceUnitAndChart() {
+      const itemRecords = getPricedRecords()
+        .filter(r => r.item === state.priceItem)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+
+      const category = itemRecords[0] ? itemRecords[0].category : state.priceCategory;
+      document.getElementById('price-category-tag').textContent = category;
+
+      const allowedUnits = getAvailableUnits(category);
+      if (!allowedUnits.includes(state.priceUnit)) {
+        if (category === '青菜' && itemRecords.some(r => r.unitPriceBunch !== null)) {
+          state.priceUnit = '把';
+        } else {
+          state.priceUnit = '台斤';
+        }
+      }
+
+      document.getElementById('price-unit-buttons').innerHTML = allowedUnits.map(u => {
+        const active = state.priceUnit === u;
+        return `
+          <button type="button" onclick="selectPriceUnit('${escapeJsStr(u)}')"
+            class="flex-1 py-2.5 rounded-xl text-sm font-bold border transition ${
+              active
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">每${escapeHtml(u)}</button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.kpi-unit-label').forEach(el => {
+        el.textContent = `元/${state.priceUnit}`;
+      });
+      document.getElementById('price-chart-title').textContent = `${state.priceItem}（元/${state.priceUnit}）`;
+
+      const fieldMap = { '台斤': 'unitPriceJin', '公斤': 'unitPriceKg', '把': 'unitPriceBunch' };
+      const priceKey = fieldMap[state.priceUnit];
+      const series = itemRecords
+        .filter(r => r[priceKey] !== null)
+        .map(r => ({
+          date: r.date.slice(5).replace('-', '/'),
+          price: r[priceKey],
+          location: r.location || ''
+        }));
+
+      if (series.length === 0) {
+        renderEmptyPriceChart();
+        return;
+      }
+
+      const values = series.map(s => s.price);
+      const minVal = Math.min(...values);
+      const avgVal = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+      const latestVal = values[values.length - 1];
+
+      document.getElementById('kpi-min').textContent = `$${minVal}`;
+      document.getElementById('kpi-avg').textContent = `$${avgVal}`;
+      document.getElementById('kpi-latest').textContent = `$${latestVal}`;
+      document.getElementById('price-chart-count').textContent = `${series.length} 筆`;
+
+      renderLocationComparison(series);
+
+      document.getElementById('line-chart-wrapper').classList.remove('hidden');
+      document.getElementById('price-empty-state').classList.add('hidden');
+
+      const ctx = document.getElementById('priceLineChart').getContext('2d');
+      if (priceLineChartInstance) priceLineChartInstance.destroy();
+
+      priceLineChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: series.map(s => s.date),
+          datasets: [{
+            label: `${state.priceItem} (元/${state.priceUnit})`,
+            data: values,
+            borderColor: '#2E7D5B',
+            backgroundColor: 'rgba(46, 125, 91, 0.12)',
+            borderWidth: 3,
+            pointBackgroundColor: '#FFFFFF',
+            pointBorderColor: '#2E7D5B',
+            pointBorderWidth: 2.5,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (context) => {
+                  const pt = series[context.dataIndex];
+                  const locSuffix = pt && pt.location ? `（${pt.location}）` : '';
+                  return ` $${context.raw} / ${state.priceUnit}${locSuffix}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#64748B', font: { size: 12, weight: '500' } }
+            },
+            y: {
+              beginAtZero: false,
+              suggestedMin: Math.max(0, Math.floor(minVal * 0.85)),
+              grid: { color: '#F1F5F9' },
+              ticks: {
+                color: '#64748B',
+                font: { size: 12 },
+                callback: (value) => `$${value}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // ==========================================
+    // 12. Initial Boot
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      // 1. Set today's date as default
+      document.getElementById('input-date').value = getTodayString();
+
+      // 2. Restore large font preference
+      try {
+        state.largeFont = localStorage.getItem(STORAGE_FONT_KEY) === '1';
+      } catch (ignore) {}
+      applyLargeFontUI();
+
+      // 3. Parse URL parameters (?api=...&buyer=...)
+      const params = new URLSearchParams(window.location.search);
+      const urlApi = params.get('api');
+      const urlBuyer = params.get('buyer');
+
+      if (urlBuyer) {
+        state.urlBuyerParam = urlBuyer.trim();
+        state.formBuyer = state.urlBuyerParam;
+      }
+
+      if (urlApi && urlApi.startsWith('https://')) {
+        state.apiUrl = urlApi.trim();
+        try {
+          localStorage.setItem(STORAGE_API_KEY, state.apiUrl);
+        } catch (ignore) {}
+      } else {
+        try {
+          const savedApi = localStorage.getItem(STORAGE_API_KEY);
+          if (savedApi && savedApi.startsWith('https://')) {
+            state.apiUrl = savedApi;
+          }
+        } catch (ignore) {}
+      }
+
+      updateSyncStatusUI();
+
+      if (state.apiUrl) {
+        renderFormControls();
+        switchTab('record');
+        await syncFromCloud(false);
+      } else {
+        records = buildSampleRecords();
+        renderFormControls();
+        renderTodayRecords();
+        switchTab('record');
+      }
+    });
+  </script>
+</body>
+</html>
