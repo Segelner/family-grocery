@@ -255,6 +255,20 @@
                   oninput="updateUnitPricePreview()"
                   class="w-full bg-surface border border-slate-200 rounded-xl px-4 py-3 text-base font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
                 <div id="form-unit-buttons" class="flex flex-wrap gap-2"></div>
+                <!-- Custom Unit Inline Input -->
+                <div id="custom-unit-box" class="hidden flex items-center gap-2 pt-1">
+                  <input type="text" id="input-custom-unit" placeholder="輸入自訂單位（例如：袋、箱、兩）" maxlength="6"
+                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addCustomUnit('form'); }"
+                    class="flex-1 bg-surface border border-brand-300 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+                  <button type="button" onclick="addCustomUnit('form')"
+                    class="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shrink-0 transition">
+                    加入
+                  </button>
+                  <button type="button" onclick="toggleCustomUnitBox('form', false)"
+                    class="px-2.5 py-2 rounded-xl bg-surface hover:bg-slate-200 text-slate-500 text-xs font-bold shrink-0 transition">
+                    取消
+                  </button>
+                </div>
               </div>
               <!-- Live Unit Price Preview -->
               <div id="unit-price-preview" class="mt-2.5 text-xs font-semibold text-brand-600 bg-brand-50 px-3 py-2 rounded-xl hidden flex items-center justify-between gap-2">
@@ -293,9 +307,7 @@
             <h2 id="today-list-title" class="text-sm font-bold text-slate-700">當日已記清單</h2>
             <span id="today-list-total" class="text-xs font-bold text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full">0 筆</span>
           </div>
-          <div id="today-records-list" class="divide-y divide-slate-100">
-            <!-- Populated by JS -->
-          </div>
+          <div id="today-records-list" class="divide-y divide-slate-100"></div>
         </div>
       </section>
 
@@ -350,7 +362,10 @@
 
         <!-- Category Ratio Doughnut Chart Card -->
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
-          <h2 class="text-base font-bold text-slate-800 mb-4">各類支出比例</h2>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-slate-800">各類支出比例</h2>
+            <span class="text-xs text-slate-400">點擊分類可展開明細</span>
+          </div>
           <div id="doughnut-wrapper" class="relative h-52 w-full flex items-center justify-center">
             <canvas id="categoryChart"></canvas>
           </div>
@@ -706,6 +721,20 @@
                 <input type="number" id="edit-qty" inputmode="decimal" min="0" step="any" placeholder="輸入數量（例如：1、2）"
                   class="w-full bg-surface border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
                 <div id="edit-unit-buttons" class="flex flex-wrap gap-1.5"></div>
+                <!-- Custom Unit Inline Input (Edit Modal) -->
+                <div id="edit-custom-unit-box" class="hidden flex items-center gap-2 pt-1">
+                  <input type="text" id="input-edit-custom-unit" placeholder="輸入自訂單位（例如：袋、箱、兩）" maxlength="6"
+                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addCustomUnit('edit'); }"
+                    class="flex-1 bg-surface border border-brand-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+                  <button type="button" onclick="addCustomUnit('edit')"
+                    class="px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shrink-0 transition">
+                    加入
+                  </button>
+                  <button type="button" onclick="toggleCustomUnitBox('edit', false)"
+                    class="px-2.5 py-2 rounded-xl bg-surface hover:bg-slate-200 text-slate-500 text-xs font-bold shrink-0 transition">
+                    取消
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -767,7 +796,7 @@
     // ==========================================
     const STORAGE_API_KEY = 'family_grocery_api_url';
     const STORAGE_FONT_KEY = 'family_grocery_large_font';
-
+    const STORAGE_CUSTOM_UNITS_KEY = 'family_grocery_custom_units';
     const CATEGORIES = ['青菜', '肉類', '海鮮', '水果', '蛋豆乳品', '五穀雜糧', '調味乾貨', '日用品', '其他'];
     const CATEGORY_COLORS = {
       '青菜': '#2E7D5B',
@@ -810,6 +839,7 @@
     let draftBuyers = [];
     let locations = ['傳統市場', '全聯', '黃昏市場', '家樂福', '好市多'];
     let draftLocations = [];
+    let customUnitsByCategory = {};
     let records = [];
 
     let categoryChartInstance = null;
@@ -817,14 +847,14 @@
     let toastTimer = null;
 
     // ==========================================
-    // 2. Date & Helper Utilities
+    // 2. Utility & Unit Calculation Helpers
     // ==========================================
     function getTodayString() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
     }
 
     function escapeHtml(str) {
@@ -840,11 +870,81 @@
       return String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
-    function getAvailableUnits(category) {
-      return CATEGORY_UNITS[category] || ['台斤', '公斤', '個', '盒', '包'];
+    function loadCustomUnits() {
+      try {
+        const raw = localStorage.getItem(STORAGE_CUSTOM_UNITS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            customUnitsByCategory = parsed;
+          }
+        }
+      } catch (ignore) {}
     }
 
-    // 統一計算任意單位（含條、片、盒、隻、顆等）的單價
+    function saveCustomUnits() {
+      try {
+        localStorage.setItem(STORAGE_CUSTOM_UNITS_KEY, JSON.stringify(customUnitsByCategory));
+      } catch (ignore) {}
+    }
+
+    function getAvailableUnits(category) {
+      const defaults = CATEGORY_UNITS[category] || ['台斤', '公斤', '個', '盒', '包'];
+      const custom = Array.isArray(customUnitsByCategory[category]) ? customUnitsByCategory[category] : [];
+      const historical = records
+        .filter(r => r.category === category && r.unit)
+        .map(r => r.unit);
+      return [...new Set([...defaults, ...custom, ...historical])];
+    }
+
+    function toggleCustomUnitBox(mode, forceState) {
+      const isEdit = mode === 'edit';
+      const box = document.getElementById(isEdit ? 'edit-custom-unit-box' : 'custom-unit-box');
+      const input = document.getElementById(isEdit ? 'input-edit-custom-unit' : 'input-custom-unit');
+      if (!box || !input) return;
+
+      const shouldShow = typeof forceState === 'boolean' ? forceState : box.classList.contains('hidden');
+      if (shouldShow) {
+        box.classList.remove('hidden');
+        input.value = '';
+        setTimeout(() => input.focus(), 50);
+      } else {
+        box.classList.add('hidden');
+        input.value = '';
+      }
+    }
+
+    function addCustomUnit(mode) {
+      const isEdit = mode === 'edit';
+      const input = document.getElementById(isEdit ? 'input-edit-custom-unit' : 'input-custom-unit');
+      const unitName = (input.value || '').trim();
+      if (!unitName) {
+        showToast('請輸入單位名稱');
+        return;
+      }
+
+      const category = isEdit ? state.editCategory : state.formCategory;
+      if (!Array.isArray(customUnitsByCategory[category])) {
+        customUnitsByCategory[category] = [];
+      }
+      if (!customUnitsByCategory[category].includes(unitName)) {
+        customUnitsByCategory[category].push(unitName);
+        saveCustomUnits();
+      }
+
+      if (isEdit) {
+        state.editUnit = unitName;
+        toggleCustomUnitBox('edit', false);
+        renderEditModalControls();
+      } else {
+        state.formUnit = unitName;
+        toggleCustomUnitBox('form', false);
+        renderFormControls();
+      }
+      showToast(`已新增單位「${unitName}」`);
+    }
+
+    // 統一計算任意單位（含條、片、盒、隻、顆、自訂單位等）的單價
     function getUnitPriceForRecord(record, targetUnit) {
       if (!record || !targetUnit) return null;
       if (targetUnit === '台斤') {
@@ -945,7 +1045,7 @@
         createRecord(105, `${prevYM}-22`, '兒女', '日用品', '抽取式衛生紙', 299, null, null, true, '好市多'),
         createRecord(201, `${curYM}-02`, '媽媽', '青菜', '地瓜葉', 56, 2, '把', true, '黃昏市場'),
         createRecord(202, `${curYM}-03`, '爸爸', '肉類', '去骨雞腿肉', 250, 2, '台斤', false, '好市多'),
-        createRecord(203, `${curYM}-05`, '爸爸', '海鮮', '白蝦', 240, 1, '台斤', false, '好市多'),
+        createRecord(203, `${curYM}-05`, '爸爸', '海鮮', '鮭魚', 260, 2, '片', false, '好市多'),
         createRecord(204, `${curYM}-06`, '兒女', '日用品', '洗碗精', 135, null, null, false, '全聯'),
         createRecord(205, today, '媽媽', '青菜', '地瓜葉', 64, 2, '把', true, '全聯'),
         createRecord(206, today, '爸爸', '肉類', '去骨雞腿肉', 280, 2, '台斤', false, '傳統市場')
@@ -970,6 +1070,7 @@
       priceItem: '地瓜葉',
       priceUnit: '把',
       showLocationCompare: false,
+      expandedReportCategories: {},
       editingId: null,
       editBuyer: '',
       editCategory: '青菜',
@@ -1023,7 +1124,6 @@
       if (Array.isArray(data.records)) {
         records = data.records;
       }
-      // Respect ?buyer= parameter if present in URL
       if (state.urlBuyerParam && buyers.includes(state.urlBuyerParam)) {
         state.formBuyer = state.urlBuyerParam;
       } else if (!buyers.includes(state.formBuyer) && buyers.length > 0) {
@@ -1325,7 +1425,12 @@
                 : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
             }">${escapeHtml(u)}</button>
         `;
-      }).join('');
+      }).join('') + `
+        <button type="button" onclick="toggleCustomUnitBox('form')"
+          class="px-3.5 py-2.5 rounded-xl text-sm font-bold border border-dashed border-brand-300 bg-brand-50/60 text-brand-600 hover:bg-brand-100 transition">
+          + 自訂
+        </button>
+      `;
 
       updateItemHistoricalAverage();
       updateUnitPricePreview();
@@ -1391,6 +1496,7 @@
 
     function selectFormCategory(cat) {
       state.formCategory = cat;
+      toggleCustomUnitBox('form', false);
       const allowed = getAvailableUnits(cat);
       if (!allowed.includes(state.formUnit)) {
         state.formUnit = allowed[0];
@@ -1427,13 +1533,11 @@
       const totals = matched.map(r => r.totalPrice);
       const unitAvgs = {};
 
-      // 先計算可互通的重量單位（台斤／公斤）
       const jins = matched.map(r => getUnitPriceForRecord(r, '台斤')).filter(v => v !== null);
       const kgs = matched.map(r => getUnitPriceForRecord(r, '公斤')).filter(v => v !== null);
       if (jins.length > 0) unitAvgs['台斤'] = calcAvg(jins);
       if (kgs.length > 0) unitAvgs['公斤'] = calcAvg(kgs);
 
-      // 再計算其他所有計件單位（把、條、片、盒、隻、顆、包等）
       const otherUnits = [...new Set(
         matched.map(r => r.unit).filter(u => u && u !== '台斤' && u !== '公斤')
       )];
@@ -1561,6 +1665,8 @@
       renderFormControls();
       renderTodayRecords();
       showToast(`已存入：${item} $${totalPrice}`);
+      // 存檔後自動平順捲回頂部，方便接著輸入下一筆
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // ==========================================
@@ -1768,6 +1874,12 @@
         state.reportMonth = 12;
         state.reportYear -= 1;
       }
+      state.expandedReportCategories = {};
+      renderReportTab();
+    }
+
+    function toggleReportCategory(cat) {
+      state.expandedReportCategories[cat] = !state.expandedReportCategories[cat];
       renderReportTab();
     }
 
@@ -1810,7 +1922,7 @@
       showToast(`已結清 ${buyerName} 本月 ${monthRecs.length} 筆代墊！`);
     }
 
-    // --- Safe Delete Confirmation Modal (No native confirm()) ---
+    // --- Safe Delete Confirmation Modal ---
     function askDeleteRecord(id) {
       const rec = records.find(r => r.id === id);
       if (!rec) return;
@@ -1954,16 +2066,66 @@
         legendEl.innerHTML = sortedCats.map(([cat, val]) => {
           const pct = total > 0 ? Math.round((val / total) * 100) : 0;
           const color = CATEGORY_COLORS[cat] || '#94A3B8';
+          const catRecs = monthRecs.filter(r => r.category === cat);
+          const isExpanded = Boolean(state.expandedReportCategories[cat]);
+
+          const detailsHtml = isExpanded ? `
+            <div class="mt-2 bg-surface rounded-xl px-3 py-1 divide-y divide-slate-200/70 border border-slate-100">
+              ${catRecs.map(r => {
+                const shortDate = r.date.slice(5).replace('-', '/');
+                const locText = r.location ? `・${r.location}` : '';
+                const qtyText = r.qty && r.unit ? `・${r.qty}${r.unit}` : '';
+                return `
+                  <div class="py-2 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-bold text-xs text-slate-800 truncate">${escapeHtml(r.item)}</span>
+                        <button type="button" onclick="toggleSettled(${r.id})"
+                          class="px-1.5 py-0.5 rounded-full text-[10px] font-bold transition ${
+                            r.settled
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }">
+                          ${r.settled ? '公帳已付' : '未結清'}
+                        </button>
+                      </div>
+                      <p class="text-[11px] text-slate-400 mt-0.5 truncate">
+                        ${shortDate}・${escapeHtml(r.buyer)}${escapeHtml(locText)}${escapeHtml(qtyText)}
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <span class="font-bold text-xs text-slate-800">$${Math.round(r.totalPrice).toLocaleString()}</span>
+                      <button type="button" onclick="openEditModal(${r.id})" title="修改此筆紀錄"
+                        class="p-1 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : '';
+
           return `
-            <div class="flex items-center justify-between text-sm">
-              <div class="flex items-center gap-2.5">
-                <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${color}"></span>
-                <span class="font-semibold text-slate-700">${escapeHtml(cat)}</span>
-              </div>
-              <div class="flex items-center gap-3">
-                <span class="text-xs font-semibold text-slate-400">${pct}%</span>
-                <span class="font-bold text-slate-800 w-20 text-right">$${Math.round(val).toLocaleString()}</span>
-              </div>
+            <div class="rounded-xl transition">
+              <button type="button" onclick="toggleReportCategory('${escapeJsStr(cat)}')"
+                class="w-full flex items-center justify-between text-sm py-1.5 px-2 -mx-2 rounded-xl hover:bg-surface transition text-left">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${color}"></span>
+                  <span class="font-semibold text-slate-700 truncate">${escapeHtml(cat)}</span>
+                  <span class="text-xs text-slate-400 shrink-0">(${catRecs.length}筆)</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs font-semibold text-slate-400">${pct}%</span>
+                  <span class="font-bold text-slate-800 w-16 text-right">$${Math.round(val).toLocaleString()}</span>
+                  <svg class="w-4 h-4 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-brand-600' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                  </svg>
+                </div>
+              </button>
+              ${detailsHtml}
             </div>
           `;
         }).join('');
@@ -2032,7 +2194,7 @@
       state.editingId = rec.id;
       state.editBuyer = rec.buyer;
       state.editCategory = rec.category;
-      state.editUnit = rec.unit || (rec.category === '青菜' ? '把' : '台斤');
+      state.editUnit = rec.unit || getAvailableUnits(rec.category)[0];
 
       document.getElementById('edit-date').value = rec.date;
       document.getElementById('edit-item').value = rec.item;
@@ -2041,6 +2203,7 @@
       document.getElementById('edit-qty').value = rec.qty !== null ? rec.qty : '';
       document.getElementById('edit-settled').checked = Boolean(rec.settled);
 
+      toggleCustomUnitBox('edit', false);
       renderEditModalControls();
       renderEditLocationChips();
 
@@ -2051,6 +2214,7 @@
 
     function closeEditModal() {
       state.editingId = null;
+      toggleCustomUnitBox('edit', false);
       const modal = document.getElementById('edit-record-modal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
@@ -2120,7 +2284,12 @@
                 : 'bg-surface text-slate-600 border-slate-200 hover:bg-slate-100'
             }">${escapeHtml(u)}</button>
         `;
-      }).join('');
+      }).join('') + `
+        <button type="button" onclick="toggleCustomUnitBox('edit')"
+          class="px-3 py-2 rounded-xl text-xs font-bold border border-dashed border-brand-300 bg-brand-50/60 text-brand-600 hover:bg-brand-100 transition">
+          + 自訂
+        </button>
+      `;
     }
 
     function selectEditBuyer(buyer) {
@@ -2130,6 +2299,7 @@
 
     function selectEditCategory(cat) {
       state.editCategory = cat;
+      toggleCustomUnitBox('edit', false);
       const allowedUnits = getAvailableUnits(cat);
       if (!allowedUnits.includes(state.editUnit)) {
         state.editUnit = allowedUnits[0];
@@ -2483,8 +2653,9 @@
     // 12. Initial Boot
     // ==========================================
     window.addEventListener('DOMContentLoaded', async () => {
-      // 1. Set today's date as default
+      // 1. Set today's date as default & load custom units
       document.getElementById('input-date').value = getTodayString();
+      loadCustomUnits();
 
       // 2. Restore large font preference
       try {
